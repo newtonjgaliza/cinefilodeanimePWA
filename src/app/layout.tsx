@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0d0e12",
+  themeColor: "#0c0e13",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -43,7 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="pt-BR"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#0d0e12] text-zinc-100">
+      <body className="min-h-full flex flex-col bg-[#0c0e13] text-white">
         <ServiceWorkerRegister />
         <AuthProvider>{children}</AuthProvider>
       </body>

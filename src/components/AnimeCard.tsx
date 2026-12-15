@@ -8,21 +8,18 @@ import type { Anime, AnimeStatus } from "@/types/anime";
 
 const STATUS_META: Record<
   AnimeStatus,
-  { label: string; colorClass: string; Icon: typeof Play }
+  { label: string; Icon: typeof Play }
 > = {
   watching: {
     label: "Assistindo",
-    colorClass: "bg-sky-500/90 text-white",
     Icon: Play,
   },
   completed: {
     label: "Completado",
-    colorClass: "bg-emerald-500/90 text-white",
     Icon: CheckCircle2,
   },
   dropped: {
     label: "Dropado",
-    colorClass: "bg-rose-500/90 text-white",
     Icon: XCircle,
   },
 };
@@ -38,8 +35,13 @@ export function AnimeCard({ anime, currentStatus }: AnimeCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const displayTitle =
+  const primaryTitle =
     anime.titleEnglish?.trim() || anime.titleJapanese?.trim() || "Sem título";
+  const secondaryTitle =
+    anime.titleJapanese?.trim() &&
+    anime.titleJapanese.trim() !== primaryTitle
+      ? anime.titleJapanese.trim()
+      : anime.studio || "";
 
   const handleSelectStatus = async (status: AnimeStatus | null) => {
     setMenuOpen(false);
@@ -60,40 +62,35 @@ export function AnimeCard({ anime, currentStatus }: AnimeCardProps) {
   const statusInfo = currentStatus ? STATUS_META[currentStatus] : null;
 
   return (
-    <div className="group relative flex flex-col overflow-hidden rounded-2xl border border-zinc-800/80 bg-[#161822] transition hover:border-amber-400/40">
-      <div className="relative aspect-[2/3] w-full overflow-hidden bg-zinc-900">
+    <div className="group relative flex flex-col">
+      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-2xl bg-[#13161D]">
         {anime.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={anime.imageUrl}
-            alt={displayTitle}
+            alt={primaryTitle}
             loading="lazy"
             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center p-3 text-center text-xs text-zinc-500">
+          <div className="flex h-full w-full items-center justify-center p-3 text-center text-xs text-[#8B92A0]">
             Sem imagem
           </div>
         )}
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#161822] via-[#161822]/40 to-transparent" />
-
         {statusInfo && (
-          <span
-            className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-md backdrop-blur-sm ${statusInfo.colorClass}`}
-          >
-            <statusInfo.Icon className="h-3 w-3" />
+          <span className="absolute right-2 top-2 rounded-md bg-[#12141A]/80 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
             {statusInfo.label}
           </span>
         )}
 
-        <div className="absolute right-2 top-2">
+        <div className="absolute left-2 top-2">
           <button
             type="button"
             disabled={saving}
             onClick={() => setMenuOpen((prev) => !prev)}
             title="Alterar status"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/70 text-white backdrop-blur-md transition hover:border-amber-400/70 hover:bg-black/90"
+            className="flex h-7 w-7 items-center justify-center rounded-full bg-[#12141A]/75 text-white/90 backdrop-blur-sm transition hover:border hover:border-[#4ADE80]/70 hover:text-[#4ADE80]"
           >
             <Plus
               className={`h-4 w-4 transition-transform ${menuOpen ? "rotate-45" : ""}`}
@@ -101,7 +98,7 @@ export function AnimeCard({ anime, currentStatus }: AnimeCardProps) {
           </button>
 
           {menuOpen && (
-            <div className="absolute right-0 top-9 z-20 w-36 overflow-hidden rounded-xl border border-zinc-700/80 bg-[#1b1e2b] py-1 shadow-xl">
+            <div className="absolute left-0 top-8 z-20 w-36 overflow-hidden rounded-xl border border-[#232732] bg-[#141720] py-1 shadow-xl">
               {(["watching", "completed", "dropped"] as AnimeStatus[]).map(
                 (st) => {
                   const meta = STATUS_META[st];
@@ -111,8 +108,8 @@ export function AnimeCard({ anime, currentStatus }: AnimeCardProps) {
                       key={st}
                       type="button"
                       onClick={() => void handleSelectStatus(st)}
-                      className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition hover:bg-zinc-800 ${
-                        active ? "font-semibold text-amber-300" : "text-zinc-200"
+                      className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition hover:bg-[#1E222E] ${
+                        active ? "font-semibold text-[#4ADE80]" : "text-white"
                       }`}
                     >
                       <meta.Icon className="h-3.5 w-3.5" />
@@ -125,7 +122,7 @@ export function AnimeCard({ anime, currentStatus }: AnimeCardProps) {
                 <button
                   type="button"
                   onClick={() => void handleSelectStatus(null)}
-                  className="flex w-full items-center gap-2 border-t border-zinc-800 px-3 py-2 text-left text-xs text-rose-400 transition hover:bg-zinc-800"
+                  className="flex w-full items-center gap-2 border-t border-[#232732] px-3 py-2 text-left text-xs text-[#EF4444] transition hover:bg-[#1E222E]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Remover
@@ -134,20 +131,14 @@ export function AnimeCard({ anime, currentStatus }: AnimeCardProps) {
             </div>
           )}
         </div>
-
-        {anime.episodes && (
-          <span className="absolute bottom-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 backdrop-blur-sm">
-            {anime.episodes} eps
-          </span>
-        )}
       </div>
 
-      <div className="flex flex-1 flex-col justify-between gap-1 p-2.5">
-        <h3 className="line-clamp-2 text-xs font-semibold leading-snug text-zinc-100">
-          {displayTitle}
+      <div className="mt-2 space-y-0.5 px-0.5">
+        <h3 className="truncate text-sm font-bold leading-snug text-white">
+          {primaryTitle}
         </h3>
-        {anime.studio && (
-          <p className="truncate text-[11px] text-zinc-400">{anime.studio}</p>
+        {secondaryTitle && (
+          <p className="truncate text-xs text-[#8B92A0]">{secondaryTitle}</p>
         )}
       </div>
     </div>

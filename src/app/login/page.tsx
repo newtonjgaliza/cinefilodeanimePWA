@@ -86,9 +86,9 @@ export default function LoginPage() {
 
   return (
     <main className="flex min-h-screen flex-1 flex-col items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md space-y-6 rounded-3xl border border-zinc-800/80 bg-[#161822] p-6 shadow-2xl sm:p-8">
+      <div className="w-full max-w-md space-y-6 rounded-3xl border border-[#232732] bg-[#13161D] p-6 shadow-2xl sm:p-8">
         <div className="flex flex-col items-center text-center">
-          <div className="mb-3 h-16 w-16 overflow-hidden rounded-2xl border border-amber-400/30 bg-zinc-900">
+          <div className="mb-3 h-16 w-16 overflow-hidden rounded-full border-2 border-[#4ADE80]/60 bg-[#0F291A] shadow-[0_0_20px_rgba(74,222,128,0.2)]">
             <Image
               src="/icons/Icon-192.png"
               alt="Cinéfilo de Anime"
@@ -174,7 +174,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-amber-400 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-amber-300 disabled:opacity-60"
+            className="w-full rounded-2xl bg-[#4ADE80] py-3 text-sm font-bold text-[#0C0E13] transition hover:bg-[#3CE776] disabled:opacity-60"
           >
             {loading ? "Aguarde..." : isSignUp ? "Cadastrar" : "Entrar"}
           </button>
@@ -202,7 +202,7 @@ export default function LoginPage() {
               setIsSignUp((prev) => !prev);
               setError(null);
             }}
-            className="text-amber-300 hover:underline"
+            className="text-[#4ADE80] hover:underline"
           >
             {isSignUp
               ? "Já tem conta? Fazer login"

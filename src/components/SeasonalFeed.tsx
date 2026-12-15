@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { ChevronDown, RefreshCw } from "lucide-react";
+import {
+  ChevronDown,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { AnimeCard } from "./AnimeCard";
 import { AdBanner } from "./AdBanner";
@@ -134,11 +139,7 @@ function categorizeAnimes(
   return categories;
 }
 
-interface SeasonalFeedProps {
-  searchQuery: string;
-}
-
-export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
+export function SeasonalFeed() {
   const { userAnimesStatus, userAnimes, isGuest } = useAuth();
   const seasons = useMemo(() => generateSeasons(), []);
   const defaultIdx = useMemo(() => {
@@ -148,6 +149,17 @@ export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
 
   const [selectedSeasonIdx, setSelectedSeasonIdx] = useState(defaultIdx);
   const [filterStatus, setFilterStatus] = useState<"all" | AnimeStatus>("all");
+  const [filterSeason, setFilterSeason] = useState<"all" | SeasonName>("all");
+  const [filterYear, setFilterYear] = useState<number>(0);
+
+  const [searchInput, setSearchInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
+  const [draftStatus, setDraftStatus] = useState<"all" | AnimeStatus>("all");
+  const [draftSeason, setDraftSeason] = useState<"all" | SeasonName>("all");
+  const [draftYear, setDraftYear] = useState<number>(0);
+
   const [animes, setAnimes] = useState<Anime[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -162,18 +174,20 @@ export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
   });
 
   const activeSeasonRef = useRef<HTMLButtonElement | null>(null);
-
   const selectedSeason = seasons[selectedSeasonIdx];
 
-  const fetchAnimes = useCallback(
-    async (endpoint: string) => {
-      const res = await fetch(endpoint);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = (await res.json()) as { animes?: Anime[] };
-      return json.animes ?? [];
-    },
-    []
-  );
+  const availableYears = useMemo(() => {
+    const set = new Set<number>();
+    seasons.forEach((s) => set.add(s.year));
+    return Array.from(set).sort((a, b) => b - a);
+  }, [seasons]);
+
+  const fetchAnimes = useCallback(async (endpoint: string) => {
+    const res = await fetch(endpoint);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = (await res.json()) as { animes?: Anime[] };
+    return json.animes ?? [];
+  }, []);
 
   const currentEndpoint = searchQuery
     ? `/api/anime/search?q=${encodeURIComponent(searchQuery)}`
@@ -225,47 +239,127 @@ export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
     });
   }, [selectedSeasonIdx]);
 
-  const statusCounts = useMemo(() => {
-    const counts = { watching: 0, completed: 0, dropped: 0 };
-    for (const a of userAnimes) {
-      counts[a.status] += 1;
-    }
-    return counts;
-  }, [userAnimes]);
-
   const savedFilteredAnimes = useMemo(() => {
     if (filterStatus === "all") return [];
     return userAnimes
-      .filter((a) => a.status === filterStatus)
+      .filter((a) => {
+        if (a.status !== filterStatus) return false;
+        if (filterSeason !== "all" && a.season?.toLowerCase() !== filterSeason) {
+          return false;
+        }
+        if (filterYear !== 0 && a.year !== filterYear) {
+          return false;
+        }
+        return true;
+      })
       .sort((a, b) => {
         const titleA = a.titleEnglish || a.titleJapanese || "";
         const titleB = b.titleEnglish || b.titleJapanese || "";
         return titleA.localeCompare(titleB);
       });
-  }, [userAnimes, filterStatus]);
-
-  const filteredAnimes = useMemo(() => {
-    if (filterStatus === "all") return animes;
-    return animes.filter((a) => userAnimesStatus[a.malId] === filterStatus);
-  }, [animes, filterStatus, userAnimesStatus]);
+  }, [userAnimes, filterStatus, filterSeason, filterYear]);
 
   const categorized = useMemo(() => {
     if (searchQuery || filterStatus !== "all") return null;
     return categorizeAnimes(
-      filteredAnimes,
+      animes,
       selectedSeason.year,
       selectedSeason.season
     );
-  }, [filteredAnimes, filterStatus, searchQuery, selectedSeason.year, selectedSeason.season]);
+  }, [animes, filterStatus, searchQuery, selectedSeason.year, selectedSeason.season]);
+
+  const hasActiveFilters =
+    filterStatus !== "all" || filterSeason !== "all" || filterYear !== 0;
+
+  const openFilterModal = () => {
+    setDraftStatus(filterStatus);
+    setDraftSeason(filterSeason);
+    setDraftYear(filterYear);
+    setFilterModalOpen(true);
+  };
+
+  const applyFilters = () => {
+    setFilterStatus(draftStatus);
+    setFilterSeason(draftSeason);
+    setFilterYear(draftYear);
+
+    if (draftStatus === "all" && (draftSeason !== "all" || draftYear !== 0)) {
+      const targetYear = draftYear !== 0 ? draftYear : selectedSeason.year;
+      const targetSeason =
+        draftSeason !== "all" ? draftSeason : selectedSeason.season;
+      const matchIdx = seasons.findIndex(
+        (s) => s.year === targetYear && s.season === targetSeason
+      );
+      if (matchIdx >= 0) {
+        setSelectedSeasonIdx(matchIdx);
+      }
+    }
+    setFilterModalOpen(false);
+  };
+
+  const clearDraftFilters = () => {
+    setDraftStatus("all");
+    setDraftSeason("all");
+    setDraftYear(0);
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSearchQuery(searchInput.trim());
+  };
 
   const toggleCategory = (key: string) => {
     setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6">
+    <div className="mx-auto w-full max-w-7xl px-4 pb-10 pt-2 sm:px-6">
+      {/* Search + Filter Row */}
+      <div className="mb-4 flex items-center gap-3">
+        <form onSubmit={handleSearchSubmit} className="relative flex-1">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8B92A0]" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Buscar anime..."
+            className="w-full rounded-full border border-[#232732] bg-[#13161D] py-3 pl-11 pr-10 text-sm text-white placeholder-[#8B92A0] outline-none transition focus:border-[#4ADE80]/60"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput("");
+                setSearchQuery("");
+              }}
+              aria-label="Limpar busca"
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#8B92A0] hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </form>
+
+        <button
+          type="button"
+          onClick={openFilterModal}
+          aria-label="Abrir filtros"
+          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition ${
+            hasActiveFilters
+              ? "border-[#4ADE80] bg-[#0F291A] text-[#4ADE80]"
+              : "border-[#22C55E]/70 bg-[#0F291A]/70 text-[#4ADE80] hover:bg-[#0F291A]"
+          }`}
+        >
+          <SlidersHorizontal className="h-5 w-5" />
+          {hasActiveFilters && (
+            <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[#4ADE80]" />
+          )}
+        </button>
+      </div>
+
+      {/* Season Selector Pills */}
       {!searchQuery && filterStatus === "all" && (
-        <div className="no-scrollbar mb-4 flex gap-2 overflow-x-auto pb-2">
+        <div className="no-scrollbar mb-5 flex gap-2.5 overflow-x-auto pb-1">
           {seasons.map((s, idx) => {
             const active = idx === selectedSeasonIdx;
             return (
@@ -274,83 +368,28 @@ export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
                 ref={active ? activeSeasonRef : null}
                 type="button"
                 onClick={() => setSelectedSeasonIdx(idx)}
-                className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition ${
                   active
-                    ? "bg-amber-400 text-zinc-950 shadow-sm shadow-amber-500/20"
-                    : "border border-zinc-800 bg-zinc-900/70 text-zinc-300 hover:border-zinc-700 hover:text-white"
+                    ? "border-[#4ADE80] bg-[#0F291A] text-[#4ADE80]"
+                    : "border-[#232732] bg-[#13161D] text-white/80 hover:border-zinc-600 hover:text-white"
                 }`}
               >
                 {s.label}
-                {s.isCurrent && !active && " •"}
               </button>
             );
           })}
         </div>
       )}
 
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              { id: "all", label: "Todos" },
-              {
-                id: "watching",
-                label:
-                  statusCounts.watching > 0
-                    ? `Assistindo (${statusCounts.watching})`
-                    : "Assistindo",
-              },
-              {
-                id: "completed",
-                label:
-                  statusCounts.completed > 0
-                    ? `Completado (${statusCounts.completed})`
-                    : "Completado",
-              },
-              {
-                id: "dropped",
-                label:
-                  statusCounts.dropped > 0
-                    ? `Dropado (${statusCounts.dropped})`
-                    : "Dropado",
-              },
-            ] as const
-          ).map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              onClick={() => setFilterStatus(pill.id)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-medium transition ${
-                filterStatus === pill.id
-                  ? "bg-zinc-100 text-zinc-950"
-                  : "border border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200"
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void loadData()}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-white disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Atualizar
-        </button>
-      </div>
-
       <AdBanner slotId={process.env.NEXT_PUBLIC_ADSENSE_HOME_SLOT} />
 
       {loading ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {Array.from({ length: 12 }).map((_, i) => (
-            <div
-              key={i}
-              className="aspect-[2/3] animate-pulse rounded-2xl bg-zinc-900"
-            />
+            <div key={i} className="space-y-2">
+              <div className="aspect-[2/3] animate-pulse rounded-2xl bg-[#13161D]" />
+              <div className="h-3.5 w-3/4 animate-pulse rounded bg-[#13161D]" />
+            </div>
           ))}
         </div>
       ) : error ? (
@@ -359,7 +398,7 @@ export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
           <button
             type="button"
             onClick={() => void loadData()}
-            className="mt-3 rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-400"
+            className="mt-3 rounded-xl bg-[#4ADE80] px-4 py-2 text-xs font-bold text-[#0C0E13] hover:bg-[#3CE776]"
           >
             Tentar novamente
           </button>
@@ -367,13 +406,13 @@ export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
       ) : searchQuery ? (
         <div>
           <h2 className="mb-4 text-base font-bold text-white">
-            Resultados para &ldquo;{searchQuery}&rdquo; ({filteredAnimes.length})
+            Resultados para &ldquo;{searchQuery}&rdquo; ({animes.length})
           </h2>
-          {filteredAnimes.length === 0 ? (
-            <p className="text-sm text-zinc-400">Nenhum anime encontrado.</p>
+          {animes.length === 0 ? (
+            <p className="text-sm text-[#8B92A0]">Nenhum anime encontrado.</p>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-              {filteredAnimes.map((anime) => (
+            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+              {animes.map((anime) => (
                 <AnimeCard
                   key={anime.malId}
                   anime={anime}
@@ -385,25 +424,38 @@ export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
         </div>
       ) : filterStatus !== "all" ? (
         <div>
-          <h2 className="mb-4 text-base font-bold text-white">
-            Minha Lista —{" "}
-            {filterStatus === "watching"
-              ? "Assistindo"
-              : filterStatus === "completed"
-                ? "Completado"
-                : "Dropado"}{" "}
-            ({savedFilteredAnimes.length})
-          </h2>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-base font-bold text-white">
+              Minha Lista —{" "}
+              {filterStatus === "watching"
+                ? "Assistindo"
+                : filterStatus === "completed"
+                  ? "Completado"
+                  : "Dropado"}{" "}
+              ({savedFilteredAnimes.length})
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                setFilterStatus("all");
+                setFilterSeason("all");
+                setFilterYear(0);
+              }}
+              className="text-xs font-medium text-[#EF4444] hover:underline"
+            >
+              Limpar filtro
+            </button>
+          </div>
           {isGuest ? (
-            <p className="text-sm text-zinc-400">
+            <p className="text-sm text-[#8B92A0]">
               Faça login para visualizar sua lista sincronizada.
             </p>
           ) : savedFilteredAnimes.length === 0 ? (
-            <p className="text-sm text-zinc-400">
+            <p className="text-sm text-[#8B92A0]">
               Nenhum anime marcado com este status ainda.
             </p>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
               {savedFilteredAnimes.map((anime) => (
                 <AnimeCard
                   key={anime.malId}
@@ -422,32 +474,29 @@ export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
             const isOpen = expanded[catKey] ?? false;
 
             return (
-              <section
-                key={catKey}
-                className="rounded-2xl border border-zinc-800/60 bg-zinc-900/20 p-4"
-              >
+              <section key={catKey}>
                 <button
                   type="button"
                   onClick={() => toggleCategory(catKey)}
-                  className="flex w-full items-center justify-between text-left"
+                  className="mb-3 flex w-full items-center justify-between text-left"
                 >
                   <div className="flex items-center gap-2">
                     <h2 className="text-sm font-bold text-white sm:text-base">
                       {CATEGORY_TITLES[catKey]}
                     </h2>
-                    <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-medium text-zinc-300">
+                    <span className="rounded-full bg-[#13161D] px-2.5 py-0.5 text-xs font-medium text-[#8B92A0]">
                       {list.length}
                     </span>
                   </div>
                   <ChevronDown
-                    className={`h-4 w-4 text-zinc-400 transition-transform ${
+                    className={`h-4 w-4 text-[#8B92A0] transition-transform ${
                       isOpen ? "rotate-180" : ""
                     }`}
                   />
                 </button>
 
                 {isOpen && (
-                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                  <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                     {list.map((anime) => (
                       <AnimeCard
                         key={anime.malId}
@@ -460,6 +509,119 @@ export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
               </section>
             );
           })}
+        </div>
+      )}
+
+      {/* Filter Bottom Sheet / Modal (Figma: filtros) */}
+      {filterModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            onClick={() => setFilterModalOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-md rounded-t-3xl border border-[#232732] bg-[#141720] p-5 shadow-2xl sm:rounded-3xl">
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-zinc-600 sm:hidden" />
+
+            <div className="mb-5 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <SlidersHorizontal className="h-5 w-5 text-[#4ADE80]" />
+                <h2 className="text-lg font-bold text-white">Filtros</h2>
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={clearDraftFilters}
+                  className="text-xs font-semibold text-[#EF4444] hover:underline"
+                >
+                  Limpar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterModalOpen(false)}
+                  aria-label="Fechar filtros"
+                  className="rounded-lg p-1 text-white/80 hover:bg-zinc-800 hover:text-white"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-5">
+              <div>
+                <h3 className="mb-2.5 text-sm font-bold text-white">
+                  Status na Lista
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      { id: "all", label: "Todos" },
+                      { id: "watching", label: "Assistindo" },
+                      { id: "completed", label: "Completado" },
+                      { id: "dropped", label: "Dropado" },
+                    ] as const
+                  ).map((opt) => {
+                    const active = draftStatus === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setDraftStatus(opt.id)}
+                        className={`rounded-full border px-4 py-2 text-xs font-semibold transition ${
+                          active
+                            ? "border-[#4ADE80] bg-[#0F291A] text-[#4ADE80]"
+                            : "border-[#232732] bg-[#13161D] text-[#8B92A0] hover:text-white"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <h3 className="mb-2.5 text-sm font-bold text-white">
+                  Temporada e Ano
+                </h3>
+                <div className="grid grid-cols-2 gap-3">
+                  <select
+                    value={draftSeason}
+                    onChange={(e) =>
+                      setDraftSeason(e.target.value as "all" | SeasonName)
+                    }
+                    className="w-full rounded-2xl border border-[#232732] bg-[#13161D] px-3.5 py-3 text-xs font-medium text-white outline-none focus:border-[#4ADE80]"
+                  >
+                    <option value="all">Todas as Temporadas</option>
+                    <option value="winter">Inverno</option>
+                    <option value="spring">Primavera</option>
+                    <option value="summer">Verão</option>
+                    <option value="fall">Outono</option>
+                  </select>
+
+                  <select
+                    value={draftYear}
+                    onChange={(e) => setDraftYear(Number(e.target.value))}
+                    className="w-full rounded-2xl border border-[#232732] bg-[#13161D] px-3.5 py-3 text-xs font-medium text-white outline-none focus:border-[#4ADE80]"
+                  >
+                    <option value={0}>Todos os Anos</option>
+                    {availableYears.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={applyFilters}
+                className="w-full rounded-2xl bg-[#4ADE80] py-3.5 text-sm font-bold text-[#0C0E13] transition hover:bg-[#3CE776]"
+              >
+                Aplicar Filtros
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
