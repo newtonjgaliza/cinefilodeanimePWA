@@ -139,7 +139,7 @@ interface SeasonalFeedProps {
 }
 
 export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
-  const { userAnimesStatus } = useAuth();
+  const { userAnimesStatus, userAnimes, isGuest } = useAuth();
   const seasons = useMemo(() => generateSeasons(), []);
   const defaultIdx = useMemo(() => {
     const idx = seasons.findIndex((s) => s.isCurrent);
@@ -225,19 +225,38 @@ export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
     });
   }, [selectedSeasonIdx]);
 
+  const statusCounts = useMemo(() => {
+    const counts = { watching: 0, completed: 0, dropped: 0 };
+    for (const a of userAnimes) {
+      counts[a.status] += 1;
+    }
+    return counts;
+  }, [userAnimes]);
+
+  const savedFilteredAnimes = useMemo(() => {
+    if (filterStatus === "all") return [];
+    return userAnimes
+      .filter((a) => a.status === filterStatus)
+      .sort((a, b) => {
+        const titleA = a.titleEnglish || a.titleJapanese || "";
+        const titleB = b.titleEnglish || b.titleJapanese || "";
+        return titleA.localeCompare(titleB);
+      });
+  }, [userAnimes, filterStatus]);
+
   const filteredAnimes = useMemo(() => {
     if (filterStatus === "all") return animes;
     return animes.filter((a) => userAnimesStatus[a.malId] === filterStatus);
   }, [animes, filterStatus, userAnimesStatus]);
 
   const categorized = useMemo(() => {
-    if (searchQuery) return null;
+    if (searchQuery || filterStatus !== "all") return null;
     return categorizeAnimes(
       filteredAnimes,
       selectedSeason.year,
       selectedSeason.season
     );
-  }, [filteredAnimes, searchQuery, selectedSeason.year, selectedSeason.season]);
+  }, [filteredAnimes, filterStatus, searchQuery, selectedSeason.year, selectedSeason.season]);
 
   const toggleCategory = (key: string) => {
     setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -245,7 +264,7 @@ export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6">
-      {!searchQuery && (
+      {!searchQuery && filterStatus === "all" && (
         <div className="no-scrollbar mb-4 flex gap-2 overflow-x-auto pb-2">
           {seasons.map((s, idx) => {
             const active = idx === selectedSeasonIdx;
@@ -274,9 +293,27 @@ export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
           {(
             [
               { id: "all", label: "Todos" },
-              { id: "watching", label: "Assistindo" },
-              { id: "completed", label: "Completado" },
-              { id: "dropped", label: "Dropado" },
+              {
+                id: "watching",
+                label:
+                  statusCounts.watching > 0
+                    ? `Assistindo (${statusCounts.watching})`
+                    : "Assistindo",
+              },
+              {
+                id: "completed",
+                label:
+                  statusCounts.completed > 0
+                    ? `Completado (${statusCounts.completed})`
+                    : "Completado",
+              },
+              {
+                id: "dropped",
+                label:
+                  statusCounts.dropped > 0
+                    ? `Dropado (${statusCounts.dropped})`
+                    : "Dropado",
+              },
             ] as const
           ).map((pill) => (
             <button
@@ -341,6 +378,37 @@ export function SeasonalFeed({ searchQuery }: SeasonalFeedProps) {
                   key={anime.malId}
                   anime={anime}
                   currentStatus={userAnimesStatus[anime.malId]}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : filterStatus !== "all" ? (
+        <div>
+          <h2 className="mb-4 text-base font-bold text-white">
+            Minha Lista —{" "}
+            {filterStatus === "watching"
+              ? "Assistindo"
+              : filterStatus === "completed"
+                ? "Completado"
+                : "Dropado"}{" "}
+            ({savedFilteredAnimes.length})
+          </h2>
+          {isGuest ? (
+            <p className="text-sm text-zinc-400">
+              Faça login para visualizar sua lista sincronizada.
+            </p>
+          ) : savedFilteredAnimes.length === 0 ? (
+            <p className="text-sm text-zinc-400">
+              Nenhum anime marcado com este status ainda.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+              {savedFilteredAnimes.map((anime) => (
+                <AnimeCard
+                  key={anime.malId}
+                  anime={anime}
+                  currentStatus={anime.status}
                 />
               ))}
             </div>

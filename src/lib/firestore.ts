@@ -11,27 +11,78 @@ import {
 import { db } from "./firebase";
 import type { Anime, AnimeStatus } from "@/types/anime";
 
-export function subscribeUserAnimesStatus(
+export interface SavedAnime extends Anime {
+  status: AnimeStatus;
+}
+
+export interface UserAnimesSnapshot {
+  statusMap: Record<number, AnimeStatus>;
+  savedAnimes: SavedAnime[];
+}
+
+export function subscribeUserAnimes(
   userId: string,
-  onUpdate: (statusMap: Record<number, AnimeStatus>) => void
+  onUpdate: (data: UserAnimesSnapshot) => void
 ): Unsubscribe {
   const animesRef = collection(db, "users", userId, "animes");
   return onSnapshot(
     animesRef,
     (snapshot) => {
       const statusMap: Record<number, AnimeStatus> = {};
+      const savedAnimes: SavedAnime[] = [];
+
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
-        const malId = Number(docSnap.id);
-        const status = data?.status as AnimeStatus | undefined;
-        if (!Number.isNaN(malId) && status) {
+        const malId = Number(data?.malId ?? docSnap.id);
+        const status = data?.status as string | undefined;
+
+        if (
+          !Number.isNaN(malId) &&
+          malId > 0 &&
+          (status === "watching" || status === "completed" || status === "dropped")
+        ) {
           statusMap[malId] = status;
+          savedAnimes.push({
+            malId,
+            status,
+            titleJapanese:
+              (data?.titleJapanese as string) ??
+              (data?.title_japanese as string) ??
+              "",
+            titleEnglish:
+              (data?.titleEnglish as string) ??
+              (data?.title as string) ??
+              "",
+            imageUrl: (data?.imageUrl as string) ?? "",
+            season: (data?.season as string | null) ?? null,
+            year: (data?.year as number | null) ?? null,
+            episodes: (data?.episodes as number | null) ?? null,
+            studio: (data?.studio as string | null) ?? null,
+            source: (data?.source as string | null) ?? null,
+            startDate:
+              (data?.startDate as string | null) ??
+              (data?.start_date as string | null) ??
+              null,
+            airingStatus:
+              (data?.airingStatus as string | null) ??
+              (data?.airing_status as string | null) ??
+              null,
+            broadcastDay:
+              (data?.broadcastDay as number | null) ??
+              (data?.broadcast_day as number | null) ??
+              null,
+            isBroadcastLocal:
+              (data?.isBroadcastLocal as boolean) ??
+              (data?.is_broadcast_local as boolean) ??
+              false,
+          });
         }
       });
-      onUpdate(statusMap);
+
+      onUpdate({ statusMap, savedAnimes });
     },
     (error) => {
-      console.error("Erro ao escutar status dos animes no Firestore:", error);
+      console.error("Erro ao escutar animes no Firestore:", error);
     }
   );
 }

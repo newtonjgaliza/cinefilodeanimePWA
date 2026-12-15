@@ -15,9 +15,10 @@ import {
 } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import {
-  subscribeUserAnimesStatus,
+  subscribeUserAnimes,
   saveAnimeStatus,
   removeAnimeStatus,
+  type SavedAnime,
 } from "@/lib/firestore";
 import { checkPremiumStatus } from "@/lib/monetization";
 import type { Anime, AnimeStatus } from "@/types/anime";
@@ -28,6 +29,7 @@ interface AuthContextValue {
   isGuest: boolean;
   isPremium: boolean;
   userAnimesStatus: Record<number, AnimeStatus>;
+  userAnimes: SavedAnime[];
   setAnimeStatus: (anime: Anime, status: AnimeStatus | null) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -38,6 +40,7 @@ const AuthContext = createContext<AuthContextValue>({
   isGuest: true,
   isPremium: false,
   userAnimesStatus: {},
+  userAnimes: [],
   setAnimeStatus: async () => {},
   signOut: async () => {},
 });
@@ -49,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [userAnimesStatus, setUserAnimesStatus] = useState<
     Record<number, AnimeStatus>
   >({});
+  const [userAnimes, setUserAnimes] = useState<SavedAnime[]>([]);
 
   useEffect(() => {
     let unsubFirestore: (() => void) | null = null;
@@ -63,16 +67,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (currentUser && !currentUser.isAnonymous) {
-        unsubFirestore = subscribeUserAnimesStatus(
+        unsubFirestore = subscribeUserAnimes(
           currentUser.uid,
-          (statusMap) => {
+          ({ statusMap, savedAnimes }) => {
             setUserAnimesStatus(statusMap);
+            setUserAnimes(savedAnimes);
           }
         );
         const sub = await checkPremiumStatus(currentUser.uid);
         setIsPremium(sub.isPremium);
       } else {
         setUserAnimesStatus({});
+        setUserAnimes([]);
         setIsPremium(false);
       }
     });
@@ -111,6 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isGuest,
         isPremium,
         userAnimesStatus,
+        userAnimes,
         setAnimeStatus,
         signOut,
       }}
