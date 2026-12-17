@@ -30,8 +30,12 @@ export async function GET(
   }
 
   const [charsRes, staffRes] = await Promise.allSettled([
-    fetch(`https://api.jikan.moe/v4/anime/${malId}/characters`),
-    fetch(`https://api.jikan.moe/v4/anime/${malId}/staff`),
+    fetch(`https://api.jikan.moe/v4/anime/${malId}/characters`, {
+      signal: AbortSignal.timeout(6000),
+    }),
+    fetch(`https://api.jikan.moe/v4/anime/${malId}/staff`, {
+      signal: AbortSignal.timeout(6000),
+    }),
   ]);
 
   let characters: CharacterItem[] = [];

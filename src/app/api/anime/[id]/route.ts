@@ -42,7 +42,10 @@ async function fetchMalDetail(malId: number) {
 
   const res = await fetch(
     `https://api.myanimelist.net/v2/anime/${malId}?fields=${fields}`,
-    { headers: { "X-MAL-CLIENT-ID": MAL_CLIENT_ID } }
+    {
+      headers: { "X-MAL-CLIENT-ID": MAL_CLIENT_ID },
+      signal: AbortSignal.timeout(6000),
+    }
   );
   if (!res.ok) throw new Error(`MAL detail HTTP ${res.status}`);
   return (await res.json()) as {
@@ -84,6 +87,7 @@ async function fetchAniListDetail(malId: number) {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ query, variables: { idMal: malId } }),
+      signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return null;
     const json = (await res.json()) as {
@@ -108,7 +112,9 @@ async function fetchAniListDetail(malId: number) {
 }
 
 async function fetchJikanDetail(malId: number) {
-  const res = await fetch(`https://api.jikan.moe/v4/anime/${malId}/full`);
+  const res = await fetch(`https://api.jikan.moe/v4/anime/${malId}/full`, {
+    signal: AbortSignal.timeout(6000),
+  });
   if (!res.ok) throw new Error(`Jikan detail HTTP ${res.status}`);
   const json = (await res.json()) as {
     data?: {

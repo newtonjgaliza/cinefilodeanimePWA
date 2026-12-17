@@ -51,6 +51,32 @@ const STATUS_OPTIONS: Array<{
   { id: "dropped", label: "Dropado", Icon: XCircle },
 ];
 
+function readCachedDetail(malId: number): AnimeDetailResponse | null {
+  if (typeof window === "undefined" || !malId || Number.isNaN(malId)) {
+    return null;
+  }
+  try {
+    const cachedDetail = sessionStorage.getItem(`anime_detail_${malId}`);
+    if (cachedDetail) {
+      return JSON.parse(cachedDetail) as AnimeDetailResponse;
+    }
+    const preview = sessionStorage.getItem(`anime_preview_${malId}`);
+    if (preview) {
+      return {
+        anime: JSON.parse(preview) as Anime,
+        genres: [],
+        meanScore: null,
+        bannerImage: null,
+        streamingLinks: [],
+        nextAiringEpisode: null,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
 export default function AnimeDetailPage({
   params,
 }: {
@@ -61,10 +87,13 @@ export default function AnimeDetailPage({
   const router = useRouter();
   const { user, isGuest, isAdmin, setAnimeStatus } = useAuth();
 
-  const [detail, setDetail] = useState<AnimeDetailResponse | null>(null);
+  const [detail, setDetail] = useState<AnimeDetailResponse | null>(() =>
+    readCachedDetail(malId)
+  );
   const [characters, setCharacters] = useState<CharacterItem[]>([]);
   const [staff, setStaff] = useState<StaffItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => readCachedDetail(malId) === null);
+  const [creditsLoading, setCreditsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [watchStatus, setWatchStatus] = useState<AnimeStatus | "none">("none");
@@ -95,35 +124,50 @@ export default function AnimeDetailPage({
   useEffect(() => {
     if (!malId || Number.isNaN(malId)) return;
     let cancelled = false;
+    const hasCached = readCachedDetail(malId) !== null;
 
-    Promise.all([
-      fetch(`/api/anime/${malId}`).then((r) => {
+    fetch(`/api/anime/${malId}`)
+      .then((r) => {
         if (!r.ok) throw new Error("NOT_FOUND");
         return r.json() as Promise<AnimeDetailResponse>;
-      }),
-      fetch(`/api/anime/${malId}/credits`)
-        .then((r) =>
-          r.ok
-            ? (r.json() as Promise<{
-                characters: CharacterItem[];
-                staff: StaffItem[];
-              }>)
-            : { characters: [], staff: [] }
-        )
-        .catch(() => ({ characters: [], staff: [] })),
-    ])
-      .then(([detailData, creditsData]) => {
+      })
+      .then((detailData) => {
         if (cancelled) return;
         setDetail(detailData);
-        setCharacters(creditsData.characters ?? []);
-        setStaff(creditsData.staff ?? []);
         setLoading(false);
+        try {
+          sessionStorage.setItem(
+            `anime_detail_${malId}`,
+            JSON.stringify(detailData)
+          );
+        } catch {
+          // ignore
+        }
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!cancelled && !hasCached) {
           setError("Não foi possível carregar os detalhes deste anime.");
           setLoading(false);
         }
+      });
+
+    fetch(`/api/anime/${malId}/credits`)
+      .then((r) =>
+        r.ok
+          ? (r.json() as Promise<{
+              characters: CharacterItem[];
+              staff: StaffItem[];
+            }>)
+          : { characters: [], staff: [] }
+      )
+      .then((creditsData) => {
+        if (cancelled) return;
+        setCharacters(creditsData.characters ?? []);
+        setStaff(creditsData.staff ?? []);
+        setCreditsLoading(false);
+      })
+      .catch(() => {
+        if (!cancelled) setCreditsLoading(false);
       });
 
     return () => {
@@ -696,7 +740,23 @@ export default function AnimeDetailPage({
             </section>
 
             {/* Elenco */}
-            {characters.length > 0 && (
+            {creditsLoading ? (
+              <section className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
+                <h2 className="mb-4 flex items-center gap-2 text-sm font-bold text-white">
+                  <Users className="h-4 w-4 text-[#4ADE80]" />
+                  Personagens &amp; Dubladores
+                </h2>
+                <div className="flex gap-3 overflow-hidden">
+                  {Array.from({ length: 5 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="h-44 w-32 shrink-0 animate-pulse rounded-2xl bg-[#0C0E13]"
+                    />
+                  ))}
+                </div>
+              </section>
+            ) : (
+              characters.length > 0 && (
               <section className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
                 <h2 className="mb-4 flex items-center gap-2 text-sm font-bold text-white">
                   <Users className="h-4 w-4 text-[#4ADE80]" />
@@ -731,6 +791,7 @@ export default function AnimeDetailPage({
                   ))}
                 </div>
               </section>
+              )
             )}
 
             {/* Staff */}

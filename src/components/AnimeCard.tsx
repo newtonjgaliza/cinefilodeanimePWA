@@ -62,10 +62,19 @@ export function AnimeCard({ anime, currentStatus }: AnimeCardProps) {
 
   const statusInfo = currentStatus ? STATUS_META[currentStatus] : null;
 
+  const cacheAnimeForDetail = () => {
+    try {
+      sessionStorage.setItem(`anime_preview_${anime.malId}`, JSON.stringify(anime));
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
   return (
     <div className="group relative flex flex-col">
       <Link
         href={`/anime/${anime.malId}`}
+        onClick={cacheAnimeForDetail}
         className="relative aspect-[2/3] w-full overflow-hidden rounded-2xl bg-[#13161D] block"
       >
         {anime.imageUrl ? (
@@ -143,7 +152,11 @@ export function AnimeCard({ anime, currentStatus }: AnimeCardProps) {
         )}
       </div>
 
-      <Link href={`/anime/${anime.malId}`} className="mt-2 space-y-0.5 px-0.5 block">
+      <Link
+        href={`/anime/${anime.malId}`}
+        onClick={cacheAnimeForDetail}
+        className="mt-2 space-y-0.5 px-0.5 block"
+      >
         <h3 className="truncate text-sm font-bold leading-snug text-white group-hover:text-[#4ADE80] transition">
           {primaryTitle}
         </h3>
