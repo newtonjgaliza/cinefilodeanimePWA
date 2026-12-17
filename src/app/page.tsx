@@ -1,3 +1,4 @@
+import { AppPromoModal } from "@/components/AppPromoModal";
 import { Navbar } from "@/components/Navbar";
 import { SeasonalFeed } from "@/components/SeasonalFeed";
 
@@ -8,6 +9,7 @@ export default function Home() {
       <main className="flex-1">
         <SeasonalFeed />
       </main>
+      <AppPromoModal />
     </div>
   );
 }
