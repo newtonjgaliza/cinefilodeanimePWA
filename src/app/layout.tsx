@@ -24,7 +24,6 @@ export const metadata: Metadata = {
     title: "Cinéfilo de Anime",
   },
   icons: {
-    icon: "/favicon.png",
     apple: "/icons/Icon-192.png",
   },
 };
