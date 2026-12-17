@@ -1,0 +1,778 @@
+"use client";
+
+import { useEffect, useState, useCallback, use } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  Play,
+  CheckCircle2,
+  XCircle,
+  Trash2,
+  Minus,
+  Plus,
+  Star,
+  ExternalLink,
+  Languages,
+  Pencil,
+  MessageSquarePlus,
+  Tv,
+  Users,
+  Clapperboard,
+} from "lucide-react";
+import { Navbar } from "@/components/Navbar";
+import { AdBanner } from "@/components/AdBanner";
+import { useAuth } from "@/components/AuthProvider";
+import {
+  getUserAnimeDetail,
+  updateWatchedEpisodes,
+  updateUserScore,
+  getAnimeImpressions,
+  saveAnimeImpression,
+  deleteAnimeImpression,
+  getTranslatedSynopsis,
+  saveTranslatedSynopsis,
+  type AnimeImpression,
+} from "@/lib/firestore";
+import type { Anime, AnimeStatus } from "@/types/anime";
+import type { AnimeDetailResponse } from "@/app/api/anime/[id]/route";
+import type {
+  CharacterItem,
+  StaffItem,
+} from "@/app/api/anime/[id]/credits/route";
+
+const STATUS_OPTIONS: Array<{
+  id: AnimeStatus;
+  label: string;
+  Icon: typeof Play;
+}> = [
+  { id: "watching", label: "Assistindo", Icon: Play },
+  { id: "completed", label: "Completado", Icon: CheckCircle2 },
+  { id: "dropped", label: "Dropado", Icon: XCircle },
+];
+
+export default function AnimeDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = use(params);
+  const malId = Number(id);
+  const router = useRouter();
+  const { user, isGuest, isAdmin, setAnimeStatus } = useAuth();
+
+  const [detail, setDetail] = useState<AnimeDetailResponse | null>(null);
+  const [characters, setCharacters] = useState<CharacterItem[]>([]);
+  const [staff, setStaff] = useState<StaffItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [watchStatus, setWatchStatus] = useState<AnimeStatus | "none">("none");
+  const [watchedEpisodes, setWatchedEpisodes] = useState(0);
+  const [userScore, setUserScore] = useState(0);
+  const [impressions, setImpressions] = useState<AnimeImpression[]>([]);
+
+  const [translatedSynopsis, setTranslatedSynopsis] = useState<string | null>(
+    null
+  );
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [editingTranslation, setEditingTranslation] = useState(false);
+  const [translationDraft, setTranslationDraft] = useState("");
+  const [savingTranslation, setSavingTranslation] = useState(false);
+
+  const [impEpisode, setImpEpisode] = useState(1);
+  const [impText, setImpText] = useState("");
+  const [impIsFirst, setImpIsFirst] = useState(false);
+  const [savingImp, setSavingImp] = useState(false);
+
+  const anime: Anime | null = detail?.anime ?? null;
+  const displayTitle =
+    anime?.titleEnglish?.trim() ||
+    anime?.titleJapanese?.trim() ||
+    `Anime #${malId}`;
+
+  useEffect(() => {
+    if (!malId || Number.isNaN(malId)) return;
+    let cancelled = false;
+
+    Promise.all([
+      fetch(`/api/anime/${malId}`).then((r) => {
+        if (!r.ok) throw new Error("NOT_FOUND");
+        return r.json() as Promise<AnimeDetailResponse>;
+      }),
+      fetch(`/api/anime/${malId}/credits`)
+        .then((r) =>
+          r.ok
+            ? (r.json() as Promise<{
+                characters: CharacterItem[];
+                staff: StaffItem[];
+              }>)
+            : { characters: [], staff: [] }
+        )
+        .catch(() => ({ characters: [], staff: [] })),
+    ])
+      .then(([detailData, creditsData]) => {
+        if (cancelled) return;
+        setDetail(detailData);
+        setCharacters(creditsData.characters ?? []);
+        setStaff(creditsData.staff ?? []);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError("Não foi possível carregar os detalhes deste anime.");
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [malId]);
+
+  useEffect(() => {
+    if (!malId || Number.isNaN(malId) || isGuest || !user) return;
+    let cancelled = false;
+
+    Promise.all([
+      getUserAnimeDetail(user.uid, malId),
+      getAnimeImpressions(user.uid, malId),
+    ]).then(([userData, imps]) => {
+      if (cancelled) return;
+      setWatchStatus(userData.status ?? "none");
+      setWatchedEpisodes(userData.watchedEpisodes);
+      setUserScore(userData.userScore);
+      setImpEpisode(Math.max(1, userData.watchedEpisodes || 1));
+      setImpressions(imps);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [malId, isGuest, user]);
+
+  useEffect(() => {
+    const synopsis = detail?.anime?.synopsis?.trim();
+    if (!synopsis || !malId) return;
+    let cancelled = false;
+
+    async function loadTranslation() {
+      setTranslating(true);
+      try {
+        const cached = await getTranslatedSynopsis(malId);
+        if (cached && !cancelled) {
+          setTranslatedSynopsis(cached);
+          setTranslating(false);
+          return;
+        }
+        const res = await fetch("/api/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: synopsis }),
+        });
+        if (res.ok && !cancelled) {
+          const data = (await res.json()) as { translatedText?: string };
+          if (data.translatedText) {
+            setTranslatedSynopsis(data.translatedText);
+          }
+        }
+      } catch {
+        // fallback to original synopsis
+      } finally {
+        if (!cancelled) setTranslating(false);
+      }
+    }
+
+    void loadTranslation();
+    return () => {
+      cancelled = true;
+    };
+  }, [detail?.anime?.synopsis, malId]);
+
+  const requireAuth = useCallback(() => {
+    if (isGuest || !user) {
+      router.push("/login");
+      return false;
+    }
+    return true;
+  }, [isGuest, user, router]);
+
+  const handleStatusChange = async (newStatus: AnimeStatus | null) => {
+    if (!anime || !requireAuth()) return;
+    setWatchStatus(newStatus ?? "none");
+    await setAnimeStatus(anime, newStatus);
+  };
+
+  const handleEpisodeChange = async (nextEp: number) => {
+    if (!anime || !requireAuth() || !user) return;
+    const clamped = Math.max(
+      0,
+      anime.episodes ? Math.min(anime.episodes, nextEp) : nextEp
+    );
+    setWatchedEpisodes(clamped);
+    await updateWatchedEpisodes(user.uid, malId, displayTitle, clamped);
+  };
+
+  const handleScoreChange = async (score: number) => {
+    if (!anime || !requireAuth() || !user) return;
+    setUserScore(score);
+    await updateUserScore(user.uid, malId, displayTitle, score);
+  };
+
+  const handleSaveImpression = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!requireAuth() || !user || !impText.trim()) return;
+    setSavingImp(true);
+    try {
+      await saveAnimeImpression(user.uid, malId, displayTitle, {
+        episode: impEpisode,
+        text: impText.trim(),
+        isFirst: impIsFirst,
+      });
+      const updated = await getAnimeImpressions(user.uid, malId);
+      setImpressions(updated);
+      setImpText("");
+      setImpIsFirst(false);
+    } finally {
+      setSavingImp(false);
+    }
+  };
+
+  const handleDeleteImpression = async (ep: number) => {
+    if (!requireAuth() || !user) return;
+    await deleteAnimeImpression(user.uid, malId, ep);
+    setImpressions((prev) => prev.filter((item) => item.episode !== ep));
+  };
+
+  const handleSaveTranslation = async () => {
+    if (!isAdmin || !anime?.synopsis || !translationDraft.trim()) return;
+    setSavingTranslation(true);
+    try {
+      await saveTranslatedSynopsis(
+        malId,
+        anime.synopsis,
+        translationDraft.trim()
+      );
+      setTranslatedSynopsis(translationDraft.trim());
+      setEditingTranslation(false);
+    } finally {
+      setSavingTranslation(false);
+    }
+  };
+
+  const totalEpisodes = anime?.episodes ?? null;
+  const progressPct =
+    totalEpisodes && totalEpisodes > 0
+      ? Math.min(100, Math.round((watchedEpisodes / totalEpisodes) * 100))
+      : null;
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[#0C0E13]">
+      <Navbar />
+
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-16 pt-4 sm:px-6">
+        <Link
+          href="/"
+          className="mb-4 inline-flex items-center gap-2 text-xs font-semibold text-[#8B92A0] transition hover:text-[#4ADE80]"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Voltar para o catálogo
+        </Link>
+
+        {loading ? (
+          <div className="space-y-4">
+            <div className="h-64 animate-pulse rounded-3xl bg-[#13161D]" />
+            <div className="h-32 animate-pulse rounded-3xl bg-[#13161D]" />
+          </div>
+        ) : error || !anime ? (
+          <div className="rounded-3xl border border-rose-500/30 bg-rose-500/10 p-8 text-center">
+            <p className="text-sm text-rose-200">
+              {error ?? "Anime não encontrado."}
+            </p>
+            <Link
+              href="/"
+              className="mt-4 inline-block rounded-xl bg-[#4ADE80] px-4 py-2 text-xs font-bold text-[#0C0E13]"
+            >
+              Voltar ao início
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {/* Hero */}
+            <section className="relative overflow-hidden rounded-3xl border border-[#232732] bg-[#13161D]">
+              {detail?.bannerImage && (
+                <div className="absolute inset-x-0 top-0 h-44 opacity-25">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={detail.bannerImage}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-b from-transparent to-[#13161D]" />
+                </div>
+              )}
+
+              <div className="relative flex flex-col gap-5 p-5 sm:flex-row sm:p-7">
+                <div className="mx-auto w-40 shrink-0 overflow-hidden rounded-2xl border border-[#232732] bg-[#0C0E13] shadow-xl sm:mx-0 sm:w-44">
+                  <div className="aspect-[2/3]">
+                    {anime.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={anime.imageUrl}
+                        alt={displayTitle}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-xs text-[#8B92A0]">
+                        Sem imagem
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-1 flex-col justify-between gap-4">
+                  <div className="space-y-2">
+                    <h1 className="text-xl font-extrabold text-white sm:text-2xl">
+                      {displayTitle}
+                    </h1>
+                    {anime.titleJapanese &&
+                      anime.titleJapanese !== displayTitle && (
+                        <p className="text-xs text-[#8B92A0]">
+                          {anime.titleJapanese}
+                        </p>
+                      )}
+
+                    <div className="flex flex-wrap gap-2 pt-1 text-xs text-[#8B92A0]">
+                      {anime.studio && (
+                        <span className="rounded-full border border-[#232732] bg-[#0C0E13] px-3 py-1">
+                          {anime.studio}
+                        </span>
+                      )}
+                      {anime.year && (
+                        <span className="rounded-full border border-[#232732] bg-[#0C0E13] px-3 py-1">
+                          {anime.season ? `${anime.season.toUpperCase()} ` : ""}
+                          {anime.year}
+                        </span>
+                      )}
+                      {totalEpisodes && (
+                        <span className="rounded-full border border-[#232732] bg-[#0C0E13] px-3 py-1">
+                          {totalEpisodes} episódios
+                        </span>
+                      )}
+                      {detail?.meanScore && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#4ADE80]/30 bg-[#0F291A] px-3 py-1 font-semibold text-[#4ADE80]">
+                          <Star className="h-3.5 w-3.5 fill-current" />
+                          {detail.meanScore.toFixed(1)}
+                        </span>
+                      )}
+                    </div>
+
+                    {detail?.genres && detail.genres.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {detail.genres.map((g) => (
+                          <span
+                            key={g}
+                            className="rounded-lg bg-[#1A1E29] px-2.5 py-0.5 text-[11px] text-zinc-300"
+                          >
+                            {g}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Status Controls */}
+                  <div className="flex flex-wrap items-center gap-2 pt-2">
+                    {STATUS_OPTIONS.map(({ id: st, label, Icon }) => {
+                      const active = watchStatus === st;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => void handleStatusChange(st)}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition ${
+                            active
+                              ? "border-[#4ADE80] bg-[#0F291A] text-[#4ADE80]"
+                              : "border-[#232732] bg-[#0C0E13] text-[#8B92A0] hover:text-white"
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                          {label}
+                        </button>
+                      );
+                    })}
+                    {watchStatus !== "none" && (
+                      <button
+                        type="button"
+                        onClick={() => void handleStatusChange(null)}
+                        title="Remover da lista"
+                        className="inline-flex items-center gap-1 rounded-full border border-[#232732] bg-[#0C0E13] px-3 py-2 text-xs font-medium text-[#EF4444] hover:border-[#EF4444]/40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Remover
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <AdBanner slotId={process.env.NEXT_PUBLIC_ADSENSE_DETAIL_SLOT} />
+
+            {/* Progresso & Nota */}
+            <section className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-white">
+                    Episódios Assistidos
+                  </h2>
+                  <span className="text-xs font-semibold text-[#4ADE80]">
+                    {watchedEpisodes}
+                    {totalEpisodes ? ` / ${totalEpisodes}` : " eps"}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleEpisodeChange(watchedEpisodes - 1)
+                    }
+                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#232732] bg-[#0C0E13] text-white transition hover:border-[#4ADE80]"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <input
+                    type="number"
+                    min={0}
+                    max={totalEpisodes ?? undefined}
+                    value={watchedEpisodes}
+                    onChange={(e) =>
+                      void handleEpisodeChange(Number(e.target.value) || 0)
+                    }
+                    className="w-20 rounded-xl border border-[#232732] bg-[#0C0E13] py-2 text-center text-sm font-bold text-white outline-none focus:border-[#4ADE80]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleEpisodeChange(watchedEpisodes + 1)
+                    }
+                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#4ADE80] text-[#0C0E13] transition hover:bg-[#3CE776]"
+                  >
+                    <Plus className="h-4 w-4" strokeWidth={2.5} />
+                  </button>
+                </div>
+
+                {progressPct !== null && (
+                  <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#0C0E13]">
+                    <div
+                      className="h-full rounded-full bg-[#4ADE80] transition-all"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-white">Sua Nota</h2>
+                  <span className="text-xs font-semibold text-[#4ADE80]">
+                    {userScore > 0 ? `${userScore} / 10` : "Sem nota"}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {Array.from({ length: 10 }, (_, idx) => idx + 1).map((n) => {
+                    const filled = n <= userScore;
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => void handleScoreChange(n)}
+                        title={`Nota ${n}`}
+                        className="rounded-lg p-1 transition hover:scale-110"
+                      >
+                        <Star
+                          className={`h-6 w-6 ${
+                            filled
+                              ? "fill-[#4ADE80] text-[#4ADE80]"
+                              : "text-zinc-600"
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* Streaming Links */}
+            {detail?.streamingLinks && detail.streamingLinks.length > 0 && (
+              <section className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
+                <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
+                  <Tv className="h-4 w-4 text-[#4ADE80]" />
+                  Onde Assistir
+                </h2>
+                <div className="flex flex-wrap gap-2">
+                  {detail.streamingLinks.map((link) => (
+                    <a
+                      key={`${link.site}-${link.url}`}
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#232732] bg-[#0C0E13] px-3.5 py-2 text-xs font-semibold text-white transition hover:border-[#4ADE80] hover:text-[#4ADE80]"
+                    >
+                      {link.site}
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Sinopse */}
+            {anime.synopsis && (
+              <section className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-white">Sinopse</h2>
+                  <div className="flex items-center gap-2">
+                    {translatedSynopsis && (
+                      <button
+                        type="button"
+                        onClick={() => setShowOriginal((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#232732] bg-[#0C0E13] px-3 py-1 text-[11px] font-medium text-[#8B92A0] hover:text-white"
+                      >
+                        <Languages className="h-3.5 w-3.5 text-[#4ADE80]" />
+                        {showOriginal ? "Ver em Português" : "Ver Original (EN)"}
+                      </button>
+                    )}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTranslationDraft(
+                            translatedSynopsis ?? anime.synopsis ?? ""
+                          );
+                          setEditingTranslation((prev) => !prev);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#4ADE80]/40 bg-[#0F291A] px-3 py-1 text-[11px] font-semibold text-[#4ADE80]"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        Editar tradução (Admin)
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {editingTranslation && isAdmin ? (
+                  <div className="space-y-3">
+                    <textarea
+                      rows={5}
+                      value={translationDraft}
+                      onChange={(e) => setTranslationDraft(e.target.value)}
+                      className="w-full rounded-2xl border border-[#232732] bg-[#0C0E13] p-3 text-sm text-white outline-none focus:border-[#4ADE80]"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingTranslation(false)}
+                        className="rounded-xl border border-[#232732] px-4 py-2 text-xs text-[#8B92A0]"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingTranslation}
+                        onClick={() => void handleSaveTranslation()}
+                        className="rounded-xl bg-[#4ADE80] px-4 py-2 text-xs font-bold text-[#0C0E13]"
+                      >
+                        {savingTranslation ? "Salvando..." : "Salvar globalmente"}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-300">
+                    {translating && !translatedSynopsis
+                      ? "Traduzindo sinopse..."
+                      : showOriginal || !translatedSynopsis
+                        ? anime.synopsis
+                        : translatedSynopsis}
+                  </p>
+                )}
+              </section>
+            )}
+
+            {/* Impressões */}
+            <section className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
+              <h2 className="mb-4 flex items-center gap-2 text-sm font-bold text-white">
+                <MessageSquarePlus className="h-4 w-4 text-[#4ADE80]" />
+                Minhas Impressões
+              </h2>
+
+              <form onSubmit={handleSaveImpression} className="mb-5 space-y-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 text-xs text-[#8B92A0]">
+                    Episódio:
+                    <input
+                      type="number"
+                      min={1}
+                      value={impEpisode}
+                      onChange={(e) =>
+                        setImpEpisode(Math.max(1, Number(e.target.value) || 1))
+                      }
+                      className="w-16 rounded-xl border border-[#232732] bg-[#0C0E13] px-2.5 py-1.5 text-center text-xs font-bold text-white outline-none focus:border-[#4ADE80]"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-zinc-300">
+                    <input
+                      type="checkbox"
+                      checked={impIsFirst}
+                      onChange={(e) => setImpIsFirst(e.target.checked)}
+                      className="accent-[#4ADE80]"
+                    />
+                    Primeiras Impressões
+                  </label>
+                </div>
+
+                <textarea
+                  rows={3}
+                  value={impText}
+                  onChange={(e) => setImpText(e.target.value)}
+                  placeholder="Escreva o que achou deste episódio..."
+                  className="w-full rounded-2xl border border-[#232732] bg-[#0C0E13] p-3 text-sm text-white placeholder-[#8B92A0] outline-none focus:border-[#4ADE80]"
+                />
+
+                <button
+                  type="submit"
+                  disabled={savingImp || !impText.trim()}
+                  className="rounded-xl bg-[#4ADE80] px-5 py-2.5 text-xs font-bold text-[#0C0E13] transition hover:bg-[#3CE776] disabled:opacity-50"
+                >
+                  {savingImp ? "Salvando..." : "Salvar Impressão"}
+                </button>
+              </form>
+
+              {impressions.length === 0 ? (
+                <p className="text-xs text-[#8B92A0]">
+                  {isGuest
+                    ? "Faça login para registrar suas impressões."
+                    : "Nenhuma impressão registrada ainda."}
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {impressions.map((imp) => (
+                    <div
+                      key={imp.episode}
+                      className="rounded-2xl border border-[#232732] bg-[#0C0E13] p-4"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-full bg-[#0F291A] px-2.5 py-0.5 text-[11px] font-semibold text-[#4ADE80]">
+                            Episódio {imp.episode}
+                          </span>
+                          {imp.isFirst && (
+                            <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-300">
+                              Primeiras Impressões
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleDeleteImpression(imp.episode)
+                          }
+                          className="text-zinc-500 hover:text-[#EF4444]"
+                          title="Excluir impressão"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <p className="whitespace-pre-line text-sm text-zinc-200">
+                        {imp.text}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Elenco */}
+            {characters.length > 0 && (
+              <section className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
+                <h2 className="mb-4 flex items-center gap-2 text-sm font-bold text-white">
+                  <Users className="h-4 w-4 text-[#4ADE80]" />
+                  Personagens &amp; Dubladores
+                </h2>
+                <div className="no-scrollbar flex gap-3 overflow-x-auto pb-2">
+                  {characters.map((ch) => (
+                    <div
+                      key={ch.id}
+                      className="w-32 shrink-0 overflow-hidden rounded-2xl border border-[#232732] bg-[#0C0E13]"
+                    >
+                      <div className="aspect-[3/4] w-full bg-zinc-900">
+                        {ch.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={ch.imageUrl}
+                            alt={ch.name}
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                        )}
+                      </div>
+                      <div className="p-2">
+                        <p className="truncate text-xs font-bold text-white">
+                          {ch.name}
+                        </p>
+                        <p className="truncate text-[10px] text-[#8B92A0]">
+                          {ch.voiceActor?.name ?? ch.role}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Staff */}
+            {staff.length > 0 && (
+              <section className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
+                <h2 className="mb-4 flex items-center gap-2 text-sm font-bold text-white">
+                  <Clapperboard className="h-4 w-4 text-[#4ADE80]" />
+                  Equipe Técnica (Staff)
+                </h2>
+                <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+                  {staff.map((person) => (
+                    <div
+                      key={person.id}
+                      className="flex items-center gap-3 rounded-2xl border border-[#232732] bg-[#0C0E13] p-2.5"
+                    >
+                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-zinc-900">
+                        {person.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={person.imageUrl}
+                            alt={person.name}
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-white">
+                          {person.name}
+                        </p>
+                        <p className="truncate text-[11px] text-[#8B92A0]">
+                          {person.positions.join(", ")}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

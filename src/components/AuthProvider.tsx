@@ -18,6 +18,7 @@ import {
   subscribeUserAnimes,
   saveAnimeStatus,
   removeAnimeStatus,
+  checkIsAdmin,
   type SavedAnime,
 } from "@/lib/firestore";
 import { checkPremiumStatus } from "@/lib/monetization";
@@ -28,6 +29,7 @@ interface AuthContextValue {
   loading: boolean;
   isGuest: boolean;
   isPremium: boolean;
+  isAdmin: boolean;
   userAnimesStatus: Record<number, AnimeStatus>;
   userAnimes: SavedAnime[];
   syncDebug: { rawCount: number; error: string | null };
@@ -40,6 +42,7 @@ const AuthContext = createContext<AuthContextValue>({
   loading: true,
   isGuest: true,
   isPremium: false,
+  isAdmin: false,
   userAnimesStatus: {},
   userAnimes: [],
   syncDebug: { rawCount: 0, error: null },
@@ -51,6 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [isPremium, setIsPremium] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [userAnimesStatus, setUserAnimesStatus] = useState<
     Record<number, AnimeStatus>
   >({});
@@ -84,13 +88,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setSyncDebug({ rawCount: 0, error: errMsg });
           }
         );
-        const sub = await checkPremiumStatus(currentUser.uid);
+        const [sub, admin] = await Promise.all([
+          checkPremiumStatus(currentUser.uid),
+          checkIsAdmin(currentUser.uid),
+        ]);
         setIsPremium(sub.isPremium);
+        setIsAdmin(admin);
       } else {
         setUserAnimesStatus({});
         setUserAnimes([]);
         setSyncDebug({ rawCount: 0, error: null });
         setIsPremium(false);
+        setIsAdmin(false);
       }
     });
 
@@ -127,6 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         isGuest,
         isPremium,
+        isAdmin,
         userAnimesStatus,
         userAnimes,
         syncDebug,
