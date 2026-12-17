@@ -140,7 +140,7 @@ function categorizeAnimes(
 }
 
 export function SeasonalFeed() {
-  const { userAnimesStatus, userAnimes, isGuest } = useAuth();
+  const { userAnimesStatus } = useAuth();
   const seasons = useMemo(() => generateSeasons(), []);
   const defaultIdx = useMemo(() => {
     const idx = seasons.findIndex((s) => s.isCurrent);
@@ -239,34 +239,19 @@ export function SeasonalFeed() {
     });
   }, [selectedSeasonIdx]);
 
-  const savedFilteredAnimes = useMemo(() => {
-    if (filterStatus === "all") return [];
-    return userAnimes
-      .filter((a) => {
-        if (a.status !== filterStatus) return false;
-        if (filterSeason !== "all" && a.season?.toLowerCase() !== filterSeason) {
-          return false;
-        }
-        if (filterYear !== 0 && a.year !== filterYear) {
-          return false;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        const titleA = a.titleEnglish || a.titleJapanese || "";
-        const titleB = b.titleEnglish || b.titleJapanese || "";
-        return titleA.localeCompare(titleB);
-      });
-  }, [userAnimes, filterStatus, filterSeason, filterYear]);
+  const filteredSeasonalAnimes = useMemo(() => {
+    if (filterStatus === "all") return animes;
+    return animes.filter((a) => userAnimesStatus[a.malId] === filterStatus);
+  }, [animes, filterStatus, userAnimesStatus]);
 
   const categorized = useMemo(() => {
-    if (searchQuery || filterStatus !== "all") return null;
+    if (searchQuery) return null;
     return categorizeAnimes(
-      animes,
+      filteredSeasonalAnimes,
       selectedSeason.year,
       selectedSeason.season
     );
-  }, [animes, filterStatus, searchQuery, selectedSeason.year, selectedSeason.season]);
+  }, [filteredSeasonalAnimes, searchQuery, selectedSeason.year, selectedSeason.season]);
 
   const hasActiveFilters =
     filterStatus !== "all" || filterSeason !== "all" || filterYear !== 0;
@@ -283,7 +268,7 @@ export function SeasonalFeed() {
     setFilterSeason(draftSeason);
     setFilterYear(draftYear);
 
-    if (draftStatus === "all" && (draftSeason !== "all" || draftYear !== 0)) {
+    if (draftSeason !== "all" || draftYear !== 0) {
       const targetYear = draftYear !== 0 ? draftYear : selectedSeason.year;
       const targetSeason =
         draftSeason !== "all" ? draftSeason : selectedSeason.season;
@@ -358,7 +343,7 @@ export function SeasonalFeed() {
       </div>
 
       {/* Season Selector Pills */}
-      {!searchQuery && filterStatus === "all" && (
+      {!searchQuery && (
         <div className="no-scrollbar mb-5 flex gap-2.5 overflow-x-auto pb-1">
           {seasons.map((s, idx) => {
             const active = idx === selectedSeasonIdx;
@@ -422,52 +407,34 @@ export function SeasonalFeed() {
             </div>
           )}
         </div>
-      ) : filterStatus !== "all" ? (
-        <div>
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-bold text-white">
-              Minha Lista —{" "}
-              {filterStatus === "watching"
-                ? "Assistindo"
-                : filterStatus === "completed"
-                  ? "Completado"
-                  : "Dropado"}{" "}
-              ({savedFilteredAnimes.length})
-            </h2>
-            <button
-              type="button"
-              onClick={() => {
-                setFilterStatus("all");
-                setFilterSeason("all");
-                setFilterYear(0);
-              }}
-              className="text-xs font-medium text-[#EF4444] hover:underline"
-            >
-              Limpar filtro
-            </button>
-          </div>
-          {isGuest ? (
-            <p className="text-sm text-[#8B92A0]">
-              Faça login para visualizar sua lista sincronizada.
-            </p>
-          ) : savedFilteredAnimes.length === 0 ? (
-            <p className="text-sm text-[#8B92A0]">
-              Nenhum anime marcado com este status ainda.
-            </p>
-          ) : (
-            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-              {savedFilteredAnimes.map((anime) => (
-                <AnimeCard
-                  key={anime.malId}
-                  anime={anime}
-                  currentStatus={anime.status}
-                />
-              ))}
-            </div>
-          )}
-        </div>
       ) : (
         <div className="space-y-6">
+          {filterStatus !== "all" && filteredSeasonalAnimes.length === 0 && (
+            <div className="rounded-2xl border border-[#232732] bg-[#13161D]/60 p-6 text-center">
+              <p className="text-sm text-[#8B92A0]">
+                Nenhum anime com status{" "}
+                <span className="font-semibold text-white">
+                  {filterStatus === "watching"
+                    ? "Assistindo"
+                    : filterStatus === "completed"
+                      ? "Completado"
+                      : "Dropado"}
+                </span>{" "}
+                em {selectedSeason.label}.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterStatus("all");
+                  setFilterSeason("all");
+                  setFilterYear(0);
+                }}
+                className="mt-2 text-xs font-semibold text-[#4ADE80] hover:underline"
+              >
+                Ver todos da temporada
+              </button>
+            </div>
+          )}
           {CATEGORY_ORDER.map((catKey) => {
             const list = categorized?.[catKey] ?? [];
             if (list.length === 0) return null;

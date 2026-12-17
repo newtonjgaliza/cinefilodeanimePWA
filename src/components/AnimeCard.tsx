@@ -90,7 +90,9 @@ export function AnimeCard({ anime, currentStatus }: AnimeCardProps) {
             disabled={saving}
             onClick={() => setMenuOpen((prev) => !prev)}
             title="Alterar status"
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-[#12141A]/75 text-white/90 backdrop-blur-sm transition hover:border hover:border-[#4ADE80]/70 hover:text-[#4ADE80]"
+            className={`flex h-7 w-7 items-center justify-center rounded-full bg-[#12141A]/75 text-white/90 backdrop-blur-sm transition hover:border hover:border-[#4ADE80]/70 hover:text-[#4ADE80] ${
+              menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus:opacity-100"
+            }`}
           >
             <Plus
               className={`h-4 w-4 transition-transform ${menuOpen ? "rotate-45" : ""}`}
