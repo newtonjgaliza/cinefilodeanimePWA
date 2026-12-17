@@ -7,6 +7,9 @@ Histórico de desenvolvimento do aplicativo web/PWA **Cinéfilo de Anime**, orga
 ## 14/12/2026
 
 ### Noite
+* **Planejamento de Arquitetura e Hospedagem:**
+  - Definição da arquitetura web/PWA para espelhar e adaptar o aplicativo Flutter **Cinéfilo de Anime** (incluindo suporte a iOS via PWA).
+  - Escolha da stack **Next.js (TypeScript) + Tailwind CSS + PWA** e comparação entre Vercel e **Cloudflare Pages/Workers** para viabilizar monetização sem restrições de plano gratuito.
 * **Criação e Estruturação do Projeto PWA (`Next.js` + `Cloudflare Workers`):**
   - Inicialização do projeto `cinefilodeanime-pwa` com **Next.js 16.5.1**, **React 19.3.1**, **TypeScript** e **Tailwind CSS v4**.
   - Configuração de deploy serverless na edge da Cloudflare utilizando `@opennextjs/cloudflare` e `wrangler` (`open-next.config.ts`, `wrangler.jsonc`, `next.config.ts`).
@@ -37,9 +40,10 @@ Histórico de desenvolvimento do aplicativo web/PWA **Cinéfilo de Anime**, orga
 ## 15/12/2026
 
 ### Noite
-* **Alinhamento Visual e Tema Esmeralda com o Design do Figma:**
+* **Alinhamento Visual com o Design do Figma (Tema Esmeralda):**
+  - Integração das referências visuais do protótipo no Figma para alinhar cores, espaçamentos, badges e tipografia do PWA com a identidade do aplicativo mobile.
   - Atualização da paleta escura (`#0c0e13`) com destaques em **Verde Esmeralda (`#4ADE80` / `#22C55E`)** em `src/app/globals.css`, `src/app/layout.tsx` e `src/app/page.tsx`.
-  - Refatoração visual de `Navbar.tsx`, `SeasonalFeed.tsx`, `AnimeCard.tsx` e `src/app/login/page.tsx` para espelhar fielmente o layout, espaçamentos, badges e tipografia do design do aplicativo.
+  - Refatoração visual de `Navbar.tsx`, `SeasonalFeed.tsx`, `AnimeCard.tsx` e `src/app/login/page.tsx` para espelhar o layout do aplicativo.
 
 ---
 
@@ -47,8 +51,8 @@ Histórico de desenvolvimento do aplicativo web/PWA **Cinéfilo de Anime**, orga
 
 ### Noite
 * **Modal Promocional do Aplicativo Android (`AppPromoModal`):**
-  - Criação do componente `src/components/AppPromoModal.tsx` e integração na página inicial (`src/app/page.tsx`) exibindo a arte `public/splash-screen.jpeg` e botão direto para download na **Google Play Store**.
-  - Controle de exibição única por sessão via `sessionStorage` (`cianime_promo_modal_dismissed`), com suporte a fechamento por tecla `Escape` ou clique no backdrop.
+  - Criação do componente `src/components/AppPromoModal.tsx` e integração na página inicial (`src/app/page.tsx`) utilizando a arte `public/splash-screen.jpeg` do aplicativo mobile, copy da landing page (`CiAnime`) e link direto para download na **Google Play Store** (`com.newtongaliza.cinefilodeanime`).
+  - Controle de exibição por sessão via `sessionStorage` (`cianime_promo_modal_dismissed`), com suporte a fechamento por tecla `Escape` ou clique no backdrop.
 * **Documentação de Desenvolvimento (`DEVLOG.md`):**
   - Criação do arquivo `DEVLOG.md` estruturado por data e turno para registrar a evolução do projeto PWA no mesmo padrão do aplicativo Android.
 

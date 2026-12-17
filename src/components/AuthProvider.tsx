@@ -30,6 +30,7 @@ interface AuthContextValue {
   isPremium: boolean;
   userAnimesStatus: Record<number, AnimeStatus>;
   userAnimes: SavedAnime[];
+  syncDebug: { rawCount: number; error: string | null };
   setAnimeStatus: (anime: Anime, status: AnimeStatus | null) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -41,6 +42,7 @@ const AuthContext = createContext<AuthContextValue>({
   isPremium: false,
   userAnimesStatus: {},
   userAnimes: [],
+  syncDebug: { rawCount: 0, error: null },
   setAnimeStatus: async () => {},
   signOut: async () => {},
 });
@@ -53,6 +55,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     Record<number, AnimeStatus>
   >({});
   const [userAnimes, setUserAnimes] = useState<SavedAnime[]>([]);
+  const [syncDebug, setSyncDebug] = useState<{
+    rawCount: number;
+    error: string | null;
+  }>({ rawCount: 0, error: null });
 
   useEffect(() => {
     let unsubFirestore: (() => void) | null = null;
@@ -69,9 +75,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (currentUser && !currentUser.isAnonymous) {
         unsubFirestore = subscribeUserAnimes(
           currentUser.uid,
-          ({ statusMap, savedAnimes }) => {
+          ({ statusMap, savedAnimes, rawCount }) => {
             setUserAnimesStatus(statusMap);
             setUserAnimes(savedAnimes);
+            setSyncDebug({ rawCount, error: null });
+          },
+          (errMsg) => {
+            setSyncDebug({ rawCount: 0, error: errMsg });
           }
         );
         const sub = await checkPremiumStatus(currentUser.uid);
@@ -79,6 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         setUserAnimesStatus({});
         setUserAnimes([]);
+        setSyncDebug({ rawCount: 0, error: null });
         setIsPremium(false);
       }
     });
@@ -118,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isPremium,
         userAnimesStatus,
         userAnimes,
+        syncDebug,
         setAnimeStatus,
         signOut,
       }}

@@ -18,11 +18,13 @@ export interface SavedAnime extends Anime {
 export interface UserAnimesSnapshot {
   statusMap: Record<number, AnimeStatus>;
   savedAnimes: SavedAnime[];
+  rawCount: number;
 }
 
 export function subscribeUserAnimes(
   userId: string,
-  onUpdate: (data: UserAnimesSnapshot) => void
+  onUpdate: (data: UserAnimesSnapshot) => void,
+  onError?: (message: string) => void
 ): Unsubscribe {
   const animesRef = collection(db, "users", userId, "animes");
   return onSnapshot(
@@ -79,10 +81,11 @@ export function subscribeUserAnimes(
         }
       });
 
-      onUpdate({ statusMap, savedAnimes });
+      onUpdate({ statusMap, savedAnimes, rawCount: snapshot.size });
     },
     (error) => {
       console.error("Erro ao escutar animes no Firestore:", error);
+      onError?.(error.message);
     }
   );
 }

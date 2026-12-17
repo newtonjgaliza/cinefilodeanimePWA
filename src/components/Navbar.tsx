@@ -19,7 +19,7 @@ import {
 import { useAuth } from "./AuthProvider";
 
 export function Navbar() {
-  const { user, isGuest, isPremium, signOut } = useAuth();
+  const { user, isGuest, isPremium, syncDebug, userAnimes, signOut } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const upcomingItems = [
@@ -105,6 +105,13 @@ export function Navbar() {
                   ) : (
                     <p className="text-[11px] text-[#8B92A0]">Conta Gratuita</p>
                   )}
+                  <p className="mt-1.5 font-mono text-[10px] text-[#8B92A0] break-all">
+                    UID: {user?.uid}
+                  </p>
+                  <p className="font-mono text-[10px] text-[#8B92A0]">
+                    Sync: {userAnimes.length}/{syncDebug.rawCount} docs
+                    {syncDebug.error ? ` • Erro: ${syncDebug.error}` : ""}
+                  </p>
                 </div>
               )}
             </div>
