@@ -9,6 +9,14 @@ export interface StreamingLink {
   url: string;
 }
 
+export interface RelatedWork {
+  malId: number | null;
+  title: string;
+  relationType: string;
+  mediaType: "ANIME" | "MANGA";
+  imageUrl: string;
+}
+
 export interface AnimeDetailResponse {
   anime: Anime;
   genres: string[];
@@ -19,6 +27,7 @@ export interface AnimeDetailResponse {
     episode: number;
     airingAt: number;
   } | null;
+  related: RelatedWork[];
 }
 
 async function fetchMalDetail(malId: number) {
@@ -79,6 +88,17 @@ async function fetchAniListDetail(malId: number) {
         studios(isMain: true) { nodes { name } }
         nextAiringEpisode { episode airingAt }
         externalLinks { site url type }
+        relations {
+          edges {
+            relationType
+            node {
+              idMal
+              type
+              title { romaji english }
+              coverImage { large medium }
+            }
+          }
+        }
       }
     }
   `;
@@ -102,6 +122,17 @@ async function fetchAniListDetail(malId: number) {
           studios?: { nodes?: Array<{ name: string }> };
           nextAiringEpisode?: { episode: number; airingAt: number } | null;
           externalLinks?: Array<{ site: string; url: string; type?: string }>;
+          relations?: {
+            edges?: Array<{
+              relationType?: string;
+              node?: {
+                idMal?: number | null;
+                type?: "ANIME" | "MANGA";
+                title?: { romaji?: string; english?: string };
+                coverImage?: { large?: string; medium?: string };
+              };
+            }>;
+          };
         };
       };
     };
@@ -240,6 +271,19 @@ export async function GET(
     );
   }
 
+  const related: RelatedWork[] = (ani?.relations?.edges ?? [])
+    .filter((e) => e.node)
+    .map((e) => ({
+      malId: e.node?.idMal ?? null,
+      title: e.node?.title?.english || e.node?.title?.romaji || "Sem título",
+      relationType: (e.relationType ?? "RELATED")
+        .replace(/_/g, " ")
+        .toLowerCase()
+        .replace(/^\w/, (c) => c.toUpperCase()),
+      mediaType: e.node?.type === "MANGA" ? "MANGA" : "ANIME",
+      imageUrl: e.node?.coverImage?.large ?? e.node?.coverImage?.medium ?? "",
+    }));
+
   const payload: AnimeDetailResponse = {
     anime,
     genres,
@@ -247,6 +291,7 @@ export async function GET(
     bannerImage: ani?.bannerImage ?? null,
     streamingLinks,
     nextAiringEpisode: ani?.nextAiringEpisode ?? null,
+    related,
   };
 
   return NextResponse.json(payload, {
