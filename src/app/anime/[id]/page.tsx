@@ -561,6 +561,27 @@ export default function AnimeDetailPage({
                     />
                   </div>
                 )}
+
+                {detail?.nextAiringEpisode && airingInfo && (
+                  <div className="mt-4 border-t border-[#232732] pt-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Radio className="h-3.5 w-3.5 text-[#4ADE80]" />
+                        <span className="text-xs font-bold text-white">
+                          {detail.nextAiringEpisode.episode
+                            ? `Próximo Episódio: ${detail.nextAiringEpisode.episode}`
+                            : "Próximo Episódio"}
+                        </span>
+                      </div>
+                      <span className="rounded-full bg-[#0F291A] px-2.5 py-0.5 text-[11px] font-bold text-[#4ADE80]">
+                        {airingInfo.countdown}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-[#8B92A0]">
+                      Previsão: {airingInfo.forecast}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
@@ -594,28 +615,6 @@ export default function AnimeDetailPage({
                 </div>
               </div>
             </section>
-
-            {/* Próximo Episódio (App Image 1) */}
-            {detail?.nextAiringEpisode && airingInfo && (
-              <section className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <Radio className="h-4 w-4 text-[#4ADE80]" />
-                    <span className="text-sm font-bold text-white">
-                      {detail.nextAiringEpisode.episode
-                        ? `Próximo Episódio: ${detail.nextAiringEpisode.episode}`
-                        : "Próximo Episódio"}
-                    </span>
-                  </div>
-                  <span className="rounded-full bg-[#0F291A] px-3 py-1 text-xs font-bold text-[#4ADE80]">
-                    {airingInfo.countdown}
-                  </span>
-                </div>
-                <p className="mt-2 text-xs text-[#8B92A0]">
-                  Previsão: {airingInfo.forecast}
-                </p>
-              </section>
-            )}
 
             {/* Streaming Links (App Image 1) */}
             {detail?.streamingLinks && detail.streamingLinks.length > 0 && (

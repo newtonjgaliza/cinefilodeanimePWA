@@ -58,7 +58,11 @@ async function fetchAniListCredits(malId: number): Promise<{
   try {
     const res = await fetch("https://graphql.anilist.co", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "User-Agent": "CinefiloDeAnimePWA/1.0",
+      },
       body: JSON.stringify({ query, variables: { idMal: malId } }),
       signal: AbortSignal.timeout(6000),
     });
@@ -148,13 +152,16 @@ export async function GET(
     return NextResponse.json({ characters: [], staff: [] });
   }
 
-  const [charsRes, staffRes] = await Promise.allSettled([
+  const [charsRes, staffRes, aniRes] = await Promise.allSettled([
     fetch(`https://api.jikan.moe/v4/anime/${malId}/characters`, {
-      signal: AbortSignal.timeout(6000),
+      headers: { "User-Agent": "CinefiloDeAnimePWA/1.0" },
+      signal: AbortSignal.timeout(3500),
     }),
     fetch(`https://api.jikan.moe/v4/anime/${malId}/staff`, {
-      signal: AbortSignal.timeout(6000),
+      headers: { "User-Agent": "CinefiloDeAnimePWA/1.0" },
+      signal: AbortSignal.timeout(3500),
     }),
+    fetchAniListCredits(malId),
   ]);
 
   let characters: CharacterItem[] = [];
@@ -218,18 +225,20 @@ export async function GET(
     }));
   }
 
-  // Fallback to AniList GraphQL if Jikan rate-limited or returned empty
-  if (characters.length === 0 || staff.length === 0) {
-    const aniCredits = await fetchAniListCredits(malId);
-    if (characters.length === 0) characters = aniCredits.characters;
-    if (staff.length === 0) staff = aniCredits.staff;
+  if (aniRes.status === "fulfilled") {
+    if (characters.length === 0) characters = aniRes.value.characters;
+    if (staff.length === 0) staff = aniRes.value.staff;
   }
+
+  const hasData = characters.length > 0 || staff.length > 0;
 
   return NextResponse.json(
     { characters, staff },
     {
       headers: {
-        "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=86400",
+        "Cache-Control": hasData
+          ? "public, s-maxage=86400, stale-while-revalidate=86400"
+          : "no-store",
       },
     }
   );
