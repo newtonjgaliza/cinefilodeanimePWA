@@ -602,7 +602,9 @@ export default function AnimeDetailPage({
                   <div className="flex items-center gap-2.5">
                     <Radio className="h-4 w-4 text-[#4ADE80]" />
                     <span className="text-sm font-bold text-white">
-                      Próximo Episódio: {detail.nextAiringEpisode.episode}
+                      {detail.nextAiringEpisode.episode
+                        ? `Próximo Episódio: ${detail.nextAiringEpisode.episode}`
+                        : "Próximo Episódio"}
                     </span>
                   </div>
                   <span className="rounded-full bg-[#0F291A] px-3 py-1 text-xs font-bold text-[#4ADE80]">
@@ -911,34 +913,37 @@ export default function AnimeDetailPage({
             </section>
 
             {/* DUBLADORES Accordion (App Image 3) */}
-            {(creditsLoading || characters.length > 0) && (
-              <section className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
-                <button
-                  type="button"
-                  onClick={() => setDubladoresOpen((prev) => !prev)}
-                  className="flex w-full items-center justify-between text-left"
-                >
-                  <h2 className="text-sm font-bold uppercase tracking-wide text-white">
-                    Dubladores
-                  </h2>
-                  <ChevronDown
-                    className={`h-5 w-5 text-white/80 transition-transform ${
-                      dubladoresOpen ? "rotate-180" : ""
-                    }`}
-                  />
-                </button>
+            <section className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
+              <button
+                type="button"
+                onClick={() => setDubladoresOpen((prev) => !prev)}
+                className="flex w-full items-center justify-between text-left"
+              >
+                <h2 className="text-sm font-bold uppercase tracking-wide text-white">
+                  Dubladores
+                </h2>
+                <ChevronDown
+                  className={`h-5 w-5 text-white/80 transition-transform ${
+                    dubladoresOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
 
-                {dubladoresOpen && (
-                  <div className="mt-4 space-y-3">
-                    {creditsLoading ? (
-                      Array.from({ length: 4 }).map((_, idx) => (
-                        <div
-                          key={idx}
-                          className="h-24 animate-pulse rounded-2xl bg-[#0C0E13]"
-                        />
-                      ))
-                    ) : (
-                      characters.map((ch) => (
+              {dubladoresOpen && (
+                <div className="mt-4 space-y-3">
+                  {creditsLoading ? (
+                    Array.from({ length: 4 }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="h-24 animate-pulse rounded-2xl bg-[#0C0E13]"
+                      />
+                    ))
+                  ) : characters.length === 0 ? (
+                    <p className="text-xs text-[#8B92A0]">
+                      Nenhum dublador disponível no momento.
+                    </p>
+                  ) : (
+                    characters.map((ch) => (
                         <div
                           key={ch.id}
                           className="rounded-2xl border border-[#232732] bg-[#0C0E13] p-3"
@@ -1003,49 +1008,50 @@ export default function AnimeDetailPage({
                   </div>
                 )}
               </section>
-            )}
 
             {/* STAFF Accordion (App Image 5) */}
-            {(creditsLoading || staff.length > 0) && (
-              <section className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
-                <button
-                  type="button"
-                  onClick={() => setStaffOpen((prev) => !prev)}
-                  className="flex w-full items-center justify-between text-left"
-                >
-                  <h2 className="text-sm font-bold uppercase tracking-wide text-white">
-                    Staff
-                  </h2>
-                  <ChevronDown
-                    className={`h-5 w-5 text-white/80 transition-transform ${
-                      staffOpen ? "rotate-180" : ""
-                    }`}
-                  />
-                </button>
+            <section className="rounded-3xl border border-[#232732] bg-[#13161D] p-5">
+              <button
+                type="button"
+                onClick={() => setStaffOpen((prev) => !prev)}
+                className="flex w-full items-center justify-between text-left"
+              >
+                <h2 className="text-sm font-bold uppercase tracking-wide text-white">
+                  Staff
+                </h2>
+                <ChevronDown
+                  className={`h-5 w-5 text-white/80 transition-transform ${
+                    staffOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
 
-                {staffOpen && (
-                  <div className="mt-4 divide-y divide-[#232732]/60">
-                    {creditsLoading ? (
-                      <div className="h-28 animate-pulse rounded-2xl bg-[#0C0E13]" />
-                    ) : (
-                      staff.map((person) => (
-                        <div
-                          key={person.id}
-                          className="flex items-center justify-between gap-4 py-2.5 text-xs sm:text-sm"
-                        >
-                          <span className="font-semibold text-white">
-                            {person.name}
-                          </span>
-                          <span className="text-right text-[#8B92A0]">
-                            {person.positions.join(", ")}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
-              </section>
-            )}
+              {staffOpen && (
+                <div className="mt-4 divide-y divide-[#232732]/60">
+                  {creditsLoading ? (
+                    <div className="h-28 animate-pulse rounded-2xl bg-[#0C0E13]" />
+                  ) : staff.length === 0 ? (
+                    <p className="py-2 text-xs text-[#8B92A0]">
+                      Nenhuma informação de staff disponível no momento.
+                    </p>
+                  ) : (
+                    staff.map((person) => (
+                      <div
+                        key={person.id}
+                        className="flex items-center justify-between gap-4 py-2.5 text-xs sm:text-sm"
+                      >
+                        <span className="font-semibold text-white">
+                          {person.name}
+                        </span>
+                        <span className="text-right text-[#8B92A0]">
+                          {person.positions.join(", ")}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </section>
           </div>
         )}
       </main>

@@ -24,10 +24,56 @@ export interface AnimeDetailResponse {
   bannerImage: string | null;
   streamingLinks: StreamingLink[];
   nextAiringEpisode: {
-    episode: number;
+    episode: number | null;
     airingAt: number;
   } | null;
   related: RelatedWork[];
+}
+
+const WEEKDAY_MAP: Record<string, number> = {
+  sunday: 0,
+  sundays: 0,
+  monday: 1,
+  mondays: 1,
+  tuesday: 2,
+  tuesdays: 2,
+  wednesday: 3,
+  wednesdays: 3,
+  thursday: 4,
+  thursdays: 4,
+  friday: 5,
+  fridays: 5,
+  saturday: 6,
+  saturdays: 6,
+};
+
+function computeNextBroadcastAiringAt(
+  dayOfWeek?: string,
+  startTime?: string
+): number | null {
+  if (!dayOfWeek) return null;
+  const targetDay = WEEKDAY_MAP[dayOfWeek.toLowerCase().trim()];
+  if (targetDay === undefined) return null;
+
+  const [hhStr, mmStr] = (startTime ?? "00:00").split(":");
+  const jstHour = Number(hhStr) || 0;
+  const jstMin = Number(mmStr) || 0;
+
+  // Compute next occurrence in JST (UTC+9), then convert to UTC unix seconds
+  const nowUtcMs = Date.now();
+  const jstOffsetMs = 9 * 60 * 60 * 1000;
+  const nowJst = new Date(nowUtcMs + jstOffsetMs);
+
+  const candidateJst = new Date(nowJst.getTime());
+  candidateJst.setUTCHours(jstHour, jstMin, 0, 0);
+
+  let daysAhead = (targetDay - nowJst.getUTCDay() + 7) % 7;
+  if (daysAhead === 0 && candidateJst.getTime() <= nowJst.getTime()) {
+    daysAhead = 7;
+  }
+  candidateJst.setUTCDate(candidateJst.getUTCDate() + daysAhead);
+
+  return Math.floor((candidateJst.getTime() - jstOffsetMs) / 1000);
 }
 
 async function fetchMalDetail(malId: number) {
@@ -47,6 +93,8 @@ async function fetchMalDetail(malId: number) {
     "broadcast",
     "genres",
     "mean",
+    "related_anime",
+    "related_manga",
   ].join(",");
 
   const res = await fetch(
@@ -70,8 +118,25 @@ async function fetchMalDetail(malId: number) {
     media_type?: string;
     start_date?: string;
     status?: string;
+    broadcast?: { day_of_the_week?: string; start_time?: string };
     genres?: Array<{ name: string }>;
     mean?: number;
+    related_anime?: Array<{
+      node: {
+        id: number;
+        title: string;
+        main_picture?: { large?: string; medium?: string };
+      };
+      relation_type_formatted?: string;
+    }>;
+    related_manga?: Array<{
+      node: {
+        id: number;
+        title: string;
+        main_picture?: { large?: string; medium?: string };
+      };
+      relation_type_formatted?: string;
+    }>;
   };
 }
 
@@ -84,6 +149,7 @@ async function fetchAniListDetail(malId: number) {
         meanScore
         genres
         episodes
+        status
         description(asHtml: false)
         studios(isMain: true) { nodes { name } }
         nextAiringEpisode { episode airingAt }
@@ -118,6 +184,7 @@ async function fetchAniListDetail(malId: number) {
           meanScore?: number | null;
           genres?: string[];
           episodes?: number | null;
+          status?: string | null;
           description?: string | null;
           studios?: { nodes?: Array<{ name: string }> };
           nextAiringEpisode?: { episode: number; airingAt: number } | null;
@@ -165,6 +232,7 @@ async function fetchJikanDetail(malId: number) {
       status?: string;
       score?: number;
       streaming?: Array<{ name: string; url: string }>;
+      broadcast?: { day?: string; time?: string };
     };
   };
   return json.data ?? null;
@@ -191,11 +259,30 @@ export async function GET(
   let genres: string[] = [];
   let meanScore: number | null = null;
   let streamingLinks: StreamingLink[] = [];
+  let related: RelatedWork[] = [];
+  let nextAiringEpisode: { episode: number | null; airingAt: number } | null =
+    ani?.nextAiringEpisode ?? null;
 
   if (ani?.externalLinks) {
     streamingLinks = ani.externalLinks
       .filter((l) => l.type === "STREAMING")
       .map((l) => ({ site: l.site, url: l.url }));
+  }
+
+  if (ani?.relations?.edges) {
+    related = ani.relations.edges
+      .filter((e) => e.node)
+      .map((e) => ({
+        malId: e.node?.idMal ?? null,
+        title: e.node?.title?.english || e.node?.title?.romaji || "Sem título",
+        relationType: (e.relationType ?? "RELATED")
+          .replace(/_/g, " ")
+          .toLowerCase()
+          .replace(/^\w/, (c) => c.toUpperCase()),
+        mediaType: e.node?.type === "MANGA" ? "MANGA" : "ANIME",
+        imageUrl:
+          e.node?.coverImage?.large ?? e.node?.coverImage?.medium ?? "",
+      }));
   }
 
   if (malRes.status === "fulfilled") {
@@ -225,6 +312,44 @@ export async function GET(
       isHentai: genres.some((g) => g.toLowerCase() === "hentai"),
       airingStatus: mal.status ?? null,
     };
+
+    if (related.length === 0) {
+      const malRelatedAnimes: RelatedWork[] = (mal.related_anime ?? []).map(
+        (r) => ({
+          malId: r.node.id,
+          title: r.node.title,
+          relationType: r.relation_type_formatted ?? "Relacionado",
+          mediaType: "ANIME",
+          imageUrl:
+            r.node.main_picture?.large ?? r.node.main_picture?.medium ?? "",
+        })
+      );
+      const malRelatedMangas: RelatedWork[] = (mal.related_manga ?? []).map(
+        (r) => ({
+          malId: r.node.id,
+          title: r.node.title,
+          relationType: r.relation_type_formatted ?? "Adaptação",
+          mediaType: "MANGA",
+          imageUrl:
+            r.node.main_picture?.large ?? r.node.main_picture?.medium ?? "",
+        })
+      );
+      related = [...malRelatedMangas, ...malRelatedAnimes];
+    }
+
+    if (
+      !nextAiringEpisode &&
+      (mal.status === "currently_airing" || ani?.status === "RELEASING") &&
+      mal.broadcast?.day_of_the_week
+    ) {
+      const computedAt = computeNextBroadcastAiringAt(
+        mal.broadcast.day_of_the_week,
+        mal.broadcast.start_time
+      );
+      if (computedAt) {
+        nextAiringEpisode = { episode: null, airingAt: computedAt };
+      }
+    }
   } else {
     try {
       const jikan = await fetchJikanDetail(malId);
@@ -258,6 +383,19 @@ export async function GET(
           isHentai: genres.some((g) => g.toLowerCase() === "hentai"),
           airingStatus: jikan.status ?? null,
         };
+        if (
+          !nextAiringEpisode &&
+          jikan.status?.toLowerCase().includes("airing") &&
+          jikan.broadcast?.day
+        ) {
+          const computedAt = computeNextBroadcastAiringAt(
+            jikan.broadcast.day,
+            jikan.broadcast.time
+          );
+          if (computedAt) {
+            nextAiringEpisode = { episode: null, airingAt: computedAt };
+          }
+        }
       }
     } catch {
       // handled below
@@ -271,32 +409,19 @@ export async function GET(
     );
   }
 
-  const related: RelatedWork[] = (ani?.relations?.edges ?? [])
-    .filter((e) => e.node)
-    .map((e) => ({
-      malId: e.node?.idMal ?? null,
-      title: e.node?.title?.english || e.node?.title?.romaji || "Sem título",
-      relationType: (e.relationType ?? "RELATED")
-        .replace(/_/g, " ")
-        .toLowerCase()
-        .replace(/^\w/, (c) => c.toUpperCase()),
-      mediaType: e.node?.type === "MANGA" ? "MANGA" : "ANIME",
-      imageUrl: e.node?.coverImage?.large ?? e.node?.coverImage?.medium ?? "",
-    }));
-
   const payload: AnimeDetailResponse = {
     anime,
     genres,
     meanScore,
     bannerImage: ani?.bannerImage ?? null,
     streamingLinks,
-    nextAiringEpisode: ani?.nextAiringEpisode ?? null,
+    nextAiringEpisode,
     related,
   };
 
   return NextResponse.json(payload, {
     headers: {
-      "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=7200",
+      "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=3600",
     },
   });
 }

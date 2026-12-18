@@ -19,6 +19,125 @@ export interface StaffItem {
   imageUrl: string;
 }
 
+async function fetchAniListCredits(malId: number): Promise<{
+  characters: CharacterItem[];
+  staff: StaffItem[];
+}> {
+  const query = `
+    query ($idMal: Int) {
+      Media(idMal: $idMal, type: ANIME) {
+        characters(sort: ROLE, page: 1, perPage: 20) {
+          edges {
+            role
+            node {
+              id
+              name { full }
+              image { large medium }
+            }
+            voiceActors(language: JAPANESE) {
+              id
+              name { full }
+              image { large medium }
+            }
+          }
+        }
+        staff(page: 1, perPage: 15) {
+          edges {
+            role
+            node {
+              id
+              name { full }
+              image { large medium }
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  try {
+    const res = await fetch("https://graphql.anilist.co", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query, variables: { idMal: malId } }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return { characters: [], staff: [] };
+
+    const json = (await res.json()) as {
+      data?: {
+        Media?: {
+          characters?: {
+            edges?: Array<{
+              role?: string;
+              node?: {
+                id: number;
+                name?: { full?: string };
+                image?: { large?: string; medium?: string };
+              };
+              voiceActors?: Array<{
+                id: number;
+                name?: { full?: string };
+                image?: { large?: string; medium?: string };
+              }>;
+            }>;
+          };
+          staff?: {
+            edges?: Array<{
+              role?: string;
+              node?: {
+                id: number;
+                name?: { full?: string };
+                image?: { large?: string; medium?: string };
+              };
+            }>;
+          };
+        };
+      };
+    };
+
+    const media = json.data?.Media;
+    if (!media) return { characters: [], staff: [] };
+
+    const characters: CharacterItem[] = (media.characters?.edges ?? [])
+      .filter((e) => e.node)
+      .map((e) => {
+        const va = e.voiceActors?.[0];
+        return {
+          id: e.node!.id,
+          name: e.node!.name?.full ?? "",
+          role:
+            e.role === "MAIN"
+              ? "Main"
+              : e.role === "SUPPORTING"
+                ? "Supporting"
+                : e.role ?? "Supporting",
+          imageUrl: e.node!.image?.large ?? e.node!.image?.medium ?? "",
+          voiceActor: va
+            ? {
+                id: va.id,
+                name: va.name?.full ?? "",
+                imageUrl: va.image?.large ?? va.image?.medium ?? "",
+              }
+            : null,
+        };
+      });
+
+    const staff: StaffItem[] = (media.staff?.edges ?? [])
+      .filter((e) => e.node)
+      .map((e) => ({
+        id: e.node!.id,
+        name: e.node!.name?.full ?? "",
+        positions: e.role ? [e.role] : [],
+        imageUrl: e.node!.image?.large ?? e.node!.image?.medium ?? "",
+      }));
+
+    return { characters, staff };
+  } catch {
+    return { characters: [], staff: [] };
+  }
+}
+
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -97,6 +216,13 @@ export async function GET(
       positions: item.positions ?? [],
       imageUrl: item.person.images?.jpg?.image_url ?? "",
     }));
+  }
+
+  // Fallback to AniList GraphQL if Jikan rate-limited or returned empty
+  if (characters.length === 0 || staff.length === 0) {
+    const aniCredits = await fetchAniListCredits(malId);
+    if (characters.length === 0) characters = aniCredits.characters;
+    if (staff.length === 0) staff = aniCredits.staff;
   }
 
   return NextResponse.json(
